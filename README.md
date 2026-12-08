@@ -15,69 +15,70 @@ BurnOS is a native Android Generative-UI mobile agent built with Kotlin and Jetp
 Signed release APKs (`arm64-v8a`) are built remotely via GitHub Actions and published on the [GitHub Releases](https://github.com/Nirikshak01/burnos-android/releases) page (and attached as workflow artifacts on every `main` build).
 
 ### Install Steps (Android 8.0+ / API 26+, `arm64-v8a`)
-1. Open the [Releases page](https://github.com/Nirikshak01/burnos-android/releases) on your Android device and download `BurnOS-release.apk` from the latest release.
+1. Open the [Releases page](https://github.com/Nirikshak01/burnos-android/releases) on your Android device and download `BurnOS-release.apk` from the latest release (`v0.2.0`).
 2. When prompted, allow **Install unknown apps** for your browser or file manager.
 3. Tap the downloaded APK and confirm **Install**.
-4. *(Note: Builds prior to persistent keystore configuration or local debug builds may use a different signature; uninstall any previous signature-mismatched build before installing.)*
+4. Grant Notification permission when starting a Focus Timer so completion alerts appear while backgrounded.
 
 ---
 
 ## Features
 
-### Working Now
-- **Minimal Native Compose + OpenUI Shell:** `MainActivity` renders a static OpenUI Lang program (`Stack`, `Header`, `Text`) through a swappable `UiRenderer` interface backed by `OfficialOpenUiRenderer` (`OpenUIView` + `rememberOpenUIState`).
-- **Component Library & Spec Export:** Defines `@OpenUIComponent` composables (`Stack`, `Header`, `AppText` via `@OpenUIName("Text")`) in `AppLibrary` and exports `app/src/main/assets/openui-spec.json` via Gradle task `openuiExportSpec`.
-- **Hardened Release Pipeline:** GitHub Actions runs `openuiExportSpec`, unit tests (`SmokeTest`), R8 minification, resource shrinking, `arm64-v8a` ABI filtering, `apksigner` v2 verification, and a hard **30 MB** APK size gate (current skeleton release APK: **0.80 MB**).
-- **Backup Exclusion:** Android cloud backup and device transfer rules exclude `sharedpref`, `datastore`, and `database` directories (`allowBackup="false"`).
+### Working Now (`v0.2.0` — P0 Complete)
+- **Distraction-Free Workspace & Navigation Drawer:** Clean editorial home screen (`#FAF6EE` Light default / `#0E0E10` Dark Matte switch) with a single bottom prompt bar, Stop & Retry controls, error/offline/bad-key/rate-limit banners, and a left `ModalNavigationDrawer` for Saved Mini-Apps, Recent History, Offline Showcase, and Settings.
+- **Official OpenUI Compose Renderer (`com.openui:openui-compose:1.3.0`):** `UiRenderer` interface backed by `OfficialOpenUiRenderer` (`OpenUIView`, `rememberOpenUIState`, `openUIActions`, and `openuiExportSpec`) with 19 registered `@OpenUIComponent`s (`Stack`, `Row`, `Card`, `Header`, `Text`, `Chip`, `Button`, `Checklist`, `NoteCard`, `Timer`, `PosterCarousel`, `DetailSheet`, `BudgetBar`, `WeatherChip`, `HotelCard`, `TabItem`, `Tabs`, `Steps`, `Quiz`) and allow-listed actions (`@Save`, `@StartTimer`, `@Toggle`, `@ToAssistant`, HTTPS-only `@OpenUrl` with host confirmation).
+- **Build-Time System Prompt Generation & Validation:** CI exports `openui-spec.json` directly from `AppLibrary.kt`, runs `@openuidev/lang-core` via `scripts/generate-prompt.mjs` to generate `openui-prompt-cloud.txt` (Gateway `cloud: true`) and `openui-prompt-full.txt` (generic OpenAI-compatible), and validates all 4 showcase programs with both `createParser` and `createStreamingParser`.
+- **Offline Showcase (4 Mini-Apps, Zero API Key Required):** Travel Planner (*Weekend in Goa*), Anime Discovery (*HorizontalPager* carousel), OS Exam Study + Focus Timer, and Research Paper Explainer (*Attention Is All You Need* with tabs + interactive quiz) streamed through the live OpenUI renderer.
+- **Unburn / Raw Toggle:** Animated pill toggle switching between rendered native UI and live monospace OpenUI Lang source with 1-tap copy.
+- **OpenUI Gateway + Generic OpenAI-Compatible SSE Streaming:** Default `https://api.thesys.dev/v1` (editable model ID + `/models` refresh) and custom OpenAI-compatible `/v1` endpoints, supporting follow-up refinement prompts and Gateway error handling.
+- **Encrypted Key Storage & Backup Exclusion:** API keys are encrypted on-device with Android Keystore AES-256-GCM (`KeyCrypto`) and stored in DataStore (`allowBackup="false"`, excluded from cloud backup & device transfer).
+- **Persistent Notes & Checklists (Room DB):** Editable checklists (tick, edit, add, delete) and inline-editable `NoteCard`s persist across app kills, alongside Room auto-pruning (retaining all saved apps + latest 50 unsaved sessions + `PRAGMA wal_checkpoint(TRUNCATE)`).
+- **Real Focus Timer (`AlarmManager` + Notifications):** Persists `endTimestampMs` in DataStore, schedules `AlarmManager` notifications (`TimerAlarmReceiver`) with graceful fallback if `SCHEDULE_EXACT_ALARM` or `POST_NOTIFICATIONS` is denied.
+- **Storage Meter & 1-Tap Cache Clear:** Displays HTTP cache, Room DB, and DataStore usage in Settings and clears cache/unsaved history without deleting saved mini-apps or API keys.
 
-### In Progress
-- **P0 — Core Workspace & Mini-Apps:**
-  - Distraction-free workspace with bottom prompt bar, left drawer, and Raw / "Unburn" code toggle
-  - Build-time system prompt generation from `openui-spec.json` via `@openuidev/lang-core`
-  - Offline Showcase (4 simulated-streaming OpenUI Lang mini-apps)
-  - Live SSE streaming for OpenUI Gateway (`https://api.thesys.dev/v1`) and generic OpenAI-compatible providers with Android Keystore AES-GCM key encryption in DataStore
-  - Notes & To-Do mini-app (Room DB persistence) and Focus Timer mini-app (`AlarmManager` + end-timestamp + notifications)
-- **P1 — Live Tool Mini-Apps & Polish:**
-  - Anime Discovery (`HorizontalPager` carousel via Jikan v4)
-  - Travel & Itinerary Planner (Open-Meteo weather + Nominatim + budget bars)
-  - Research Explainer (Jina Reader + Jsoup fallback + tabs & quiz)
-  - Saved mini-apps & history auto-pruning (50 unsaved cap + WAL checkpoint), Light/Dark theme switch, system voice input
+### In Progress (P1 & P2)
+- **P1 — Live External Tool Integrations & Polish:**
+  - Live Jikan v4 API integration + Coil 3 (15 MB disk cache cap) inside Anime Discovery
+  - Live Open-Meteo weather & OpenStreetMap Nominatim lookup for Travel Planner
+  - Live Jina Reader + Jsoup article/arXiv scraper for Research Explainer
+  - System voice input (speech-recognizer intent)
 - **P2 — Extras:**
-  - Provider presets (Google AI Studio, NVIDIA NIM, Groq, OpenRouter, OpenAI)
-  - Real-time storage usage meter and 1-tap cache clear
+  - One-tap provider presets (Google AI Studio, NVIDIA NIM, Groq, OpenRouter, OpenAI)
+  - Extra motion polish & JVM screenshot tests
 
 ---
 
 ## Screenshots
 
-> _Placeholder: screenshots from real device testing will be added once the P0 workspace and Offline Showcase UI land._
+> _Placeholder: device screenshots will be added after on-device manual verification of `v0.2.0`._
 
-| Workspace (Light Editorial) | Unburn / Raw OpenUI Lang | Offline Showcase |
+| Workspace & Showcase | Unburn / Raw OpenUI Lang | Focus Timer & Notes |
 | --- | --- | --- |
-| _Coming in P0_ | _Coming in P0_ | _Coming in P0_ |
+| _Pending device capture_ | _Pending device capture_ | _Pending device capture_ |
 
 ---
 
 ## How OpenUI Is Used
 
-BurnOS integrates the official OpenUI Kotlin/Compose toolchain (`com.openui` `1.3.0`):
-1. **Gradle Plugin & KSP (`com.openui` `1.3.0`):** Automatically wires `com.openui:openui-compose:1.3.0`, `com.openui:openui-lang:1.3.0`, and `com.openui:openui-ksp:1.3.0` (KSP `2.3.14`).
-2. **Component Library (`AppLibrary.kt` & `BurnOsComponents.kt`):** `@OpenUIComponent` composables generate typed component handles (`StackComponent`, `HeaderComponent`, `AppTextComponent`) registered in a top-level `AppLibrary = OpenUILibrary(...)`.
-3. **Spec Export (`openuiExportSpec`):** Extracts `app/src/main/assets/openui-spec.json` directly from `AppLibrary` on the JVM so the UI contract stays synchronized.
-4. **Streaming Renderer (`OfficialOpenUiRenderer.kt`):** Implements the app's `UiRenderer` interface using `OpenUIView` and `rememberOpenUIState`, forwarding `OpenUIActionEvent`s as `UiAction`s.
+1. **Gradle Plugin & KSP (`com.openui` `1.3.0`):** Wires `openui-compose:1.3.0`, `openui-lang:1.3.0`, and `openui-ksp:2.3.14` (`openui-ksp:1.3.0`).
+2. **Single-Contract Component Library (`AppLibrary.kt` & `BurnOsComponents.kt`):** `@OpenUIComponent`, `@OpenUIModel`, and `@OpenUIAction` declarations generate typed handles registered in `AppLibrary`.
+3. **Build-Time Spec & Prompt Generation:** `gradle openuiExportSpec` exports `app/src/main/assets/openui-spec.json`; `scripts/generate-prompt.mjs` compiles `openui-prompt-cloud.txt` and `openui-prompt-full.txt` via `@openuidev/lang-core` and validates all showcase `.openui` assets against the exported schema.
+4. **Streaming Renderer (`OfficialOpenUiRenderer.kt`):** Implements `UiRenderer` using `OpenUIView`, `rememberOpenUIState`, `openUIActions`, and `CompositionLocal` bridges for Room notes/checklists and `FocusTimerController`.
 
 ---
 
 ## Architecture (Current Code)
 
 ```mermaid
-flowchart LR
-    A[MainActivity<br/>BurnOsPipelineShell] --> B[UiRenderer<br/>Interface]
-    B --> C[OfficialOpenUiRenderer]
-    C --> D[OpenUIView<br/>com.openui:openui-compose]
-    D --> E[AppLibrary<br/>Stack, Header, Text]
-    E -->|KSP compile-time| F[Generated *Component Handles]
-    E -->|gradle openuiExportSpec| G[app/src/main/assets/<br/>openui-spec.json]
+flowchart TB
+    UI[WorkspaceScreen<br/>Prompt Bar, Drawer, Unburn Toggle, Settings] --> VM[WorkspaceViewModel]
+    VM -->|Live SSE| SSE[OpenAiSseClient + SseParser<br/>5 MB OkHttp Cache]
+    VM -->|Prompts| PL[SystemPromptLoader<br/>openui-prompt-cloud/full.txt]
+    VM -->|Simulated Stream| SC[ShowcaseRepository<br/>4 .openui Assets]
+    VM -->|Render| R[UiRenderer / OfficialOpenUiRenderer<br/>OpenUIView + AppLibrary]
+    R <-->|Ticks & Edits| DB[(Room DB<br/>50-Unsaved Cap + WAL Checkpoint)]
+    R <-->|Countdown| TM[FocusTimerController<br/>DataStore endTimestampMs + AlarmManager]
+    VM -->|Keys & Prefs| SEC[SettingsRepository<br/>Keystore AES-GCM + DataStore]
 ```
 
 ---
@@ -86,42 +87,33 @@ flowchart LR
 
 - **Language & UI:** Kotlin `2.4.21`, Jetpack Compose (BOM `2026.11.01`), Material 3
 - **Generative UI Runtime:** `com.openui:openui-compose:1.3.0`, `com.openui:openui-lang:1.3.0`, `com.openui:openui-ksp:1.3.0`
+- **Persistence & Networking:** Room `2.7.2`, DataStore `1.1.1`, OkHttp `4.12.0`, `kotlinx-serialization-json:1.7.3`
 - **Build Toolchain:** Gradle `9.8.2`, AGP `9.5.3`, `compileSdk 37.1`, `minSdk 26`, `targetSdk 36`, Java 17 bytecode
 - **CI/CD (`.github/workflows/build-apk.yml`):**
-  - Runs on `ubuntu-latest` with JDK 17 and Gradle `9.8.2`
-  - Executes `gradle openuiExportSpec testDebugUnitTest --no-daemon`
-  - Builds `gradle assembleRelease --no-daemon`
-  - Verifies signature with `apksigner verify --verbose`
-  - Enforces a hard **30 MB** APK size cap and uploads `BurnOS-release.apk`
+  - Runs `gradle openuiExportSpec`, generates prompts + validates all 4 showcase programs via `@openuidev/lang-core`
+  - Runs JVM unit tests (`SseParserTest`, `SessionPrunerTest`, `UserStateCodecTest`, `BudgetMathTest`, `SmokeTest`)
+  - Builds minified `assembleRelease`, verifies signature with `apksigner`, enforces `< 30 MB` APK cap, and publishes `BurnOS-release.apk`
 
 ### Size Budget
 - **Target:** `< 20 MB` release APK (hard CI failure above `30 MB`)
-- **Current skeleton APK (`v0.1.0`):** `0.80 MB` (`843,868 bytes`)
-- **Constraints:** `isMinifyEnabled = true`, `isShrinkResources = true`, `abiFilters += listOf("arm64-v8a")`, no `material-icons-extended`, no WebView, no bundled ML models or large font packs.
+- **Current P0 release APK (`v0.2.0`):** `1.88 MB` (`1,968,616 bytes`)
+- **Constraints:** `isMinifyEnabled = true`, `isShrinkResources = true`, `arm64-v8a` only, zero `material-icons-extended`, zero WebView, zero bundled ML models or font packs, OkHttp cache capped at `5 MB`.
 
 ---
 
 ## Privacy & API Keys
 
-- **No Keys Baked Into the APK:** BurnOS ships with zero embedded API keys. Users will enter their own BYOK provider keys on-device (encrypted via Android Keystore AES-GCM in DataStore once P0 provider settings are added).
-- **Backup Exclusion:** `AndroidManifest.xml` disables cloud backup (`android:allowBackup="false"`) and excludes `sharedpref`, `datastore`, and `database` directories in `res/xml/backup_rules.xml` and `res/xml/data_extraction_rules.xml`.
-- **Signing Secrets:** Release signing uses GitHub Actions secrets (`RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`). Tag builds (`v*`) fail if signing secrets are missing.
-
----
-
-## Roadmap
-
-- **v0.1.0 (Current):** Official OpenUI Compose SDK pipeline, `openuiExportSpec`, R8/resource shrinking, signed APK CI & release workflow.
-- **v0.2.0 (P0):** Full `AppLibrary` component set, `@openuidev/lang-core` build-time system prompt, workspace UI + Raw toggle, Offline Showcase (4 mini-apps), OpenUI Gateway + generic OpenAI-compatible SSE streaming, Notes/To-Do (Room), Focus Timer (`AlarmManager` + notifications).
-- **v0.3.0 (P1):** Anime Discovery (`Jikan v4`), Travel Planner (`Open-Meteo` + `Nominatim`), Research Explainer (`Jina Reader` + `Jsoup`), saved mini-apps & history pruning, Light/Dark theme switch, voice input.
-- **v0.4.0 (P2):** Provider presets (Google AI Studio, NVIDIA NIM, Groq, OpenRouter, OpenAI), storage usage meter & cache clearer.
+- **Zero Embedded Keys:** No API keys are compiled into the APK or repository.
+- **On-Device Encryption:** User-entered keys are encrypted with an Android Keystore AES-256-GCM key (`KeyCrypto`) before writing to DataStore.
+- **No Release HTTP Logging:** OkHttp runs without body or header logging interceptors.
+- **Backup Exclusion:** `AndroidManifest.xml` sets `android:allowBackup="false"` and excludes `sharedpref`, `datastore`, and `database` in `backup_rules.xml` / `data_extraction_rules.xml`.
 
 ---
 
 ## Credits
 
 - **OpenUI & OpenUI Compose SDK:** [thesysdev/openui](https://github.com/thesysdev/openui) (MIT)
-- **AI Coding Assistants:** Built with assistance from AI coding agents during architecture, Gradle/CI debugging, and implementation.
+- **AI Coding Assistants:** Built with assistance from AI coding agents during architecture, Gradle/CI troubleshooting, and Kotlin implementation.
 
 ---
 
