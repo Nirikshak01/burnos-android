@@ -14,7 +14,11 @@ openui {
 
 android {
     namespace = "com.burnos.app"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "com.burnos.app"
