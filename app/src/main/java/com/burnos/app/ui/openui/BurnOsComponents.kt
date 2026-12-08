@@ -1432,6 +1432,7 @@ fun Quiz(
                     lineHeight = 18.sp,
                 )
             }
+            }
         }
     }
 }
