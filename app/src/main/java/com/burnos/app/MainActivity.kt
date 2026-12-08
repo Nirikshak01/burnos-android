@@ -6,23 +6,21 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.burnos.app.ui.renderer.OfficialOpenUiRenderer
+import com.burnos.app.ui.renderer.UiRenderer
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -34,11 +32,17 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private const val PIPELINE_PROGRAM = """
+root = Stack([hdr, body])
+hdr = Header("BurnOS", "OpenUI Compose SDK v1.3.0")
+body = Text("Every prompt builds a live, native mini-app.")
+"""
+
 @Composable
 private fun BurnOsPipelineShell() {
+    val renderer: UiRenderer = remember { OfficialOpenUiRenderer() }
     val background = Color(0xFFFAF6EE)
     val ink = Color(0xFF111111)
-    val accent = Color(0xFFF2542D)
 
     Box(
         modifier = Modifier
@@ -54,22 +58,12 @@ private fun BurnOsPipelineShell() {
             shape = RoundedCornerShape(16.dp),
             border = BorderStroke(1.5.dp, ink),
         ) {
-            Column(
+            renderer.Render(
+                program = PIPELINE_PROGRAM.trimIndent(),
+                isStreaming = false,
                 modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = "BurnOS",
-                    color = accent,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "Every prompt builds a live, native mini-app.",
-                    color = ink,
-                    fontSize = 15.sp,
-                )
-            }
+                onAction = {},
+            )
         }
     }
 }
