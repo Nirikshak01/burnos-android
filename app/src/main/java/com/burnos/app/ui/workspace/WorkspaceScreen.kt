@@ -3,6 +3,7 @@ package com.burnos.app.ui.workspace
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -93,9 +94,11 @@ import com.burnos.app.data.db.HistoryGrouper
 import com.burnos.app.data.db.MiniAppSessionEntity
 import com.burnos.app.data.prefs.ProviderType
 import com.burnos.app.data.showcase.ShowcaseSpec
+import com.burnos.app.ui.components.ApiSetupPanel
 import com.burnos.app.ui.components.GlassBackdrop
 import com.burnos.app.ui.components.GlassCardSurface
 import com.burnos.app.ui.components.GlassPillSurface
+import com.burnos.app.ui.components.ProfileAvatarCircle
 import com.burnos.app.ui.components.PromptHeaderPill
 import com.burnos.app.ui.openui.MiniAppInteractionBridge
 import com.burnos.app.ui.openui.NoOpMiniAppInteractionBridge
@@ -115,6 +118,7 @@ fun WorkspaceScreen(
     onOpenExternalUrl: (String) -> Unit,
 ) {
     val state by vm.uiState.collectAsState()
+    val avatarBitmap by vm.avatarBitmap.collectAsState()
     val p = LocalBurnOsPalette.current
     val context = LocalContext.current
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -198,6 +202,7 @@ fun WorkspaceScreen(
                             }
                         },
                         onOpenSettings = { vm.navigateTo(DrawerDestination.SETTINGS) },
+                        onOpenApiKeyModal = vm::openApiKeyModal,
                         onToggleRaw = vm::toggleRawView,
                         onToggleSave = vm::toggleSavedCurrent,
                         onPromptChange = vm::updatePromptInput,
@@ -260,6 +265,35 @@ fun WorkspaceScreen(
         )
     }
 
+    if (state.showApiKeyModal) {
+        AlertDialog(
+            onDismissRequest = vm::dismissApiKeyModal,
+            containerColor = p.surface,
+            title = {
+                Text("Set API key", color = p.ink, style = MaterialTheme.typography.titleLarge)
+            },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    ApiSetupPanel(
+                        baseUrl = state.settings.activeBaseUrl,
+                        selectedModel = state.settings.activeModel,
+                        hasSavedKey = state.settings.hasActiveKey,
+                        detectedModels = state.availableModels,
+                        isLoadingModels = state.isLoadingModels,
+                        modelsError = state.modelsError,
+                        onDetectModels = vm::detectProviderAndModels,
+                        onSelectModel = vm::selectDetectedModel,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = vm::dismissApiKeyModal) {
+                    Text("Done", color = p.ink, style = MaterialTheme.typography.labelLarge)
+                }
+            },
+        )
+    }
+
     state.pendingOpenUrl?.let { url ->
         val host = runCatching { Uri.parse(url).host ?: url }.getOrDefault(url)
         AlertDialog(
@@ -310,6 +344,7 @@ fun WorkspaceHomeContent(
     onNewChatClick: () -> Unit = {},
     onSelectModel: (ProviderType, String) -> Unit = { _, _ -> },
     onOpenSettings: () -> Unit = {},
+    onOpenApiKeyModal: () -> Unit = {},
     onToggleRaw: () -> Unit = {},
     onToggleSave: () -> Unit = {},
     onPromptChange: (String) -> Unit = {},
@@ -342,6 +377,7 @@ fun WorkspaceHomeContent(
                     onNewChatClick = onNewChatClick,
                     onSelectModel = onSelectModel,
                     onOpenSettings = onOpenSettings,
+                    onOpenApiKeyModal = onOpenApiKeyModal,
                     onToggleRaw = onToggleRaw,
                     onToggleSave = onToggleSave,
                 )
@@ -480,14 +516,17 @@ private fun WorkspaceTopBar(
     onNewChatClick: () -> Unit,
     onSelectModel: (ProviderType, String) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenApiKeyModal: () -> Unit,
     onToggleRaw: () -> Unit,
     onToggleSave: () -> Unit,
 ) {
     val p = LocalBurnOsPalette.current
     var modelMenuExpanded by remember { mutableStateOf(false) }
+    val hasKey = state.settings.hasActiveKey
 
-    val modelLabel = remember(state.settings.activeModel) {
-        formatModelDisplayName(state.settings.activeModel)
+    val modelLabel = remember(state.settings.activeModel, hasKey) {
+        if (!hasKey) "Set API key"
+        else formatModelDisplayName(state.settings.activeModel)
     }
 
     Row(
@@ -516,7 +555,10 @@ private fun WorkspaceTopBar(
             Box {
                 GlassPillSurface(
                     modifier = Modifier.defaultMinSize(minHeight = 36.dp),
-                    onClick = { modelMenuExpanded = true },
+                    onClick = {
+                        if (!hasKey) onOpenApiKeyModal()
+                        else modelMenuExpanded = true
+                    },
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),

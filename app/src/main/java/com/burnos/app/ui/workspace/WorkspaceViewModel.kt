@@ -1,6 +1,10 @@
 package com.burnos.app.ui.workspace
 
+import android.graphics.Bitmap
+import android.net.Uri
 import androidx.lifecycle.ViewModel
+import android.graphics.Bitmap
+import android.net.Uri
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.burnos.app.AppContainer
@@ -53,6 +57,8 @@ data class WorkspaceUiState(
     val promptInput: String = "",
     val sessions: List<MiniAppSessionEntity> = emptyList(),
     val settings: AppSettings = AppSettings(),
+    val settingsLoaded: Boolean = false,
+    val showApiKeyModal: Boolean = false,
     val availableModels: List<String> = emptyList(),
     val isLoadingModels: Boolean = false,
     val modelsError: String? = null,
@@ -63,6 +69,7 @@ data class WorkspaceUiState(
 class WorkspaceViewModel(private val container: AppContainer) : ViewModel(), MiniAppInteractionBridge {
     private val _uiState = MutableStateFlow(WorkspaceUiState())
     val uiState: StateFlow<WorkspaceUiState> = _uiState.asStateFlow()
+    val avatarBitmap: StateFlow<Bitmap?> = container.avatarStorage.avatarBitmap
 
     val showcaseDemos: List<ShowcaseSpec> = container.showcaseRepository.demos
     val timerController = container.timerController
@@ -82,8 +89,11 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel(), Min
         }
         viewModelScope.launch {
             container.settingsRepository.settingsFlow.collect { settings ->
-                _uiState.update { it.copy(settings = settings) }
+                _uiState.update { it.copy(settings = settings, settingsLoaded = true) }
             }
+        }
+        viewModelScope.launch {
+            container.avatarStorage.loadInitial()
         }
         viewModelScope.launch {
             val initialSettings = container.settingsRepository.settingsFlow.first()
@@ -123,6 +133,99 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel(), Min
     fun setProfileName(name: String) {
         viewModelScope.launch {
             container.settingsRepository.setProfileName(name)
+        }
+    }
+
+    fun pickProfileImage(uri: Uri) {
+        viewModelScope.launch {
+            val saved = container.avatarStorage.saveFromPickerUri(uri)
+            if (saved == null) {
+                showNotice("Could not load selected image.")
+            }
+        }
+    }
+
+    fun clearProfileImage() {
+        viewModelScope.launch {
+            container.avatarStorage.deleteAvatar()
+        }
+    }
+
+    fun completeOnboarding() {
+        viewModelScope.launch {
+            container.settingsRepository.setOnboardingCompleted(true)
+        }
+    }
+
+    fun openApiKeyModal() {
+        _uiState.update { it.copy(showApiKeyModal = true, modelsError = null) }
+    }
+
+    fun dismissApiKeyModal() {
+        _uiState.update { it.copy(showApiKeyModal = false) }
+    }
+
+    fun detectProviderAndModels(baseUrl: String, rawKey: String) {
+        viewModelScope.launch {
+            val cleanBase = baseUrl.trim().trimEnd('/')
+            if (cleanBase.isBlank()) {
+                _uiState.update { it.copy(modelsError = "Enter a valid base URL.") }
+                return@launch
+            }
+            val providerType = if (cleanBase.equals(ProviderType.OPENUI_GATEWAY.defaultBaseUrl, ignoreCase = true)) {
+                ProviderType.OPENUI_GATEWAY
+            } else {
+                ProviderType.CUSTOM_OPENAI
+            }
+            container.settingsRepository.setProviderType(providerType)
+            if (providerType == ProviderType.CUSTOM_OPENAI) {
+                val currentModel = container.settingsRepository.settingsFlow.first().customModel
+                container.settingsRepository.setCustomProvider(cleanBase, currentModel)
+            }
+            val cleanKey = rawKey.trim()
+            if (cleanKey.isNotEmpty()) {
+                container.settingsRepository.saveApiKey(providerType, cleanKey)
+            }
+            val effectiveKey = cleanKey.ifEmpty {
+                container.settingsRepository.getDecryptedApiKey(providerType)
+            }
+            if (effectiveKey.isBlank()) {
+                _uiState.update { it.copy(modelsError = "Enter an API key to query /models.") }
+                return@launch
+            }
+            _uiState.update { it.copy(isLoadingModels = true, modelsError = null, missingKeyBanner = false) }
+            val result = container.sseClient.fetchModels(cleanBase, effectiveKey)
+            result.onSuccess { models ->
+                _uiState.update {
+                    it.copy(
+                        isLoadingModels = false,
+                        availableModels = models,
+                        modelsError = if (models.isEmpty()) "No models returned by /models." else null,
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isLoadingModels = false,
+                        modelsError = err.message ?: "Failed to detect models.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun selectDetectedModel(baseUrl: String, modelId: String) {
+        viewModelScope.launch {
+            val cleanBase = baseUrl.trim().trimEnd('/')
+            val cleanModel = modelId.trim()
+            if (cleanBase.equals(ProviderType.OPENUI_GATEWAY.defaultBaseUrl, ignoreCase = true)) {
+                container.settingsRepository.setProviderType(ProviderType.OPENUI_GATEWAY)
+                container.settingsRepository.setGatewayModel(cleanModel)
+            } else {
+                container.settingsRepository.setProviderType(ProviderType.CUSTOM_OPENAI)
+                container.settingsRepository.setCustomProvider(cleanBase, cleanModel)
+            }
+            _uiState.update { it.copy(statusNotice = "Model set to $cleanModel", showApiKeyModal = false) }
         }
     }
 

@@ -37,6 +37,7 @@ data class AppSettings(
     val darkMode: Boolean = false,
     val activeSessionId: String? = null,
     val profileName: String = "Local Profile",
+    val onboardingCompleted: Boolean = false,
 ) {
     val activeBaseUrl: String
         get() = when (providerType) {
@@ -68,12 +69,15 @@ class SettingsRepository(private val context: Context) {
         val DARK_MODE = booleanPreferencesKey("dark_mode")
         val ACTIVE_SESSION_ID = stringPreferencesKey("active_session_id")
         val PROFILE_NAME = stringPreferencesKey("profile_name")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
         val provider = prefs[Keys.PROVIDER_TYPE]
             ?.let { runCatching { ProviderType.valueOf(it) }.getOrNull() }
             ?: ProviderType.OPENUI_GATEWAY
+        val hasAnyKey = !prefs[Keys.ENCRYPTED_GATEWAY_KEY].isNullOrEmpty() ||
+            !prefs[Keys.ENCRYPTED_CUSTOM_KEY].isNullOrEmpty()
         AppSettings(
             providerType = provider,
             gatewayModel = prefs[Keys.GATEWAY_MODEL] ?: ProviderType.OPENUI_GATEWAY.defaultModel,
@@ -84,6 +88,7 @@ class SettingsRepository(private val context: Context) {
             darkMode = prefs[Keys.DARK_MODE] ?: false,
             activeSessionId = prefs[Keys.ACTIVE_SESSION_ID],
             profileName = prefs[Keys.PROFILE_NAME]?.takeIf { it.isNotBlank() } ?: "Local Profile",
+            onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: hasAnyKey,
         )
     }
 
@@ -142,5 +147,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun setProfileName(name: String) {
         val cleaned = name.trim().ifEmpty { "Local Profile" }
         context.settingsDataStore.edit { it[Keys.PROFILE_NAME] = cleaned }
+    }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        context.settingsDataStore.edit { it[Keys.ONBOARDING_COMPLETED] = completed }
     }
 }

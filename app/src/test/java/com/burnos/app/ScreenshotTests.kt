@@ -7,6 +7,7 @@ import com.burnos.app.data.db.MiniAppSessionEntity
 import com.burnos.app.data.prefs.AppSettings
 import com.burnos.app.data.showcase.ShowcaseSpec
 import com.burnos.app.data.storage.StorageStats
+import com.burnos.app.ui.onboarding.OnboardingScreen
 import com.burnos.app.ui.renderer.OfficialOpenUiRenderer
 import com.burnos.app.ui.settings.SettingsScreen
 import com.burnos.app.ui.theme.BurnOsTheme
@@ -256,5 +257,27 @@ class ScreenshotTests {
         }
         rule.waitForIdle()
         rule.onRoot().captureRoboImage("build/outputs/roborazzi/$outputName")
+    }
+
+    @Test
+    fun onboardingWelcomeLight() {
+        val state = WorkspaceUiState(settings = AppSettings(darkMode = false))
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            BurnOsTheme(darkMode = false) {
+                OnboardingScreen(
+                    state = state,
+                    avatarBitmap = null,
+                    onDetectModels = { _, _ -> },
+                    onSelectModel = { _, _ -> },
+                    onUpdateProfileName = {},
+                    onPickProfileImage = {},
+                    onClearProfileImage = {},
+                    onFinish = {},
+                )
+            }
+        }
+        rule.mainClock.advanceTimeBy(120L)
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/onboarding_welcome_light.png")
     }
 }

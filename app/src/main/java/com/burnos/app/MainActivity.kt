@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.burnos.app.ui.onboarding.OnboardingScreen
 import com.burnos.app.ui.theme.BurnOsTheme
 import com.burnos.app.ui.workspace.WorkspaceScreen
 import com.burnos.app.ui.workspace.WorkspaceViewModel
@@ -30,6 +31,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val vm: WorkspaceViewModel = viewModel(factory = WorkspaceViewModel.Factory(app.container))
             val uiState by vm.uiState.collectAsState()
+            val avatarBitmap by vm.avatarBitmap.collectAsState()
 
             LaunchedEffect(uiState.settings.darkMode) {
                 if (uiState.settings.darkMode) {
@@ -81,29 +83,42 @@ class MainActivity : ComponentActivity() {
             }
 
             BurnOsTheme(darkMode = uiState.settings.darkMode) {
-                WorkspaceScreen(
-                    vm = vm,
-                    onVoiceInputClick = {
-                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                            putExtra(
-                                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
-                            )
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
-                            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your BurnOS prompt")
-                        }
-                        runCatching { voiceLauncher.launch(intent) }.onFailure {
-                            vm.showNotice("Voice input is unavailable on this device.")
-                        }
-                    },
-                    onOpenExternalUrl = { url ->
-                        if (url.startsWith("https://", ignoreCase = true)) {
-                            runCatching {
-                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                if (uiState.settingsLoaded && !uiState.settings.onboardingCompleted) {
+                    OnboardingScreen(
+                        state = uiState,
+                        avatarBitmap = avatarBitmap,
+                        onDetectModels = vm::detectProviderAndModels,
+                        onSelectModel = vm::selectDetectedModel,
+                        onUpdateProfileName = vm::setProfileName,
+                        onPickProfileImage = vm::pickProfileImage,
+                        onClearProfileImage = vm::clearProfileImage,
+                        onFinish = vm::completeOnboarding,
+                    )
+                } else {
+                    WorkspaceScreen(
+                        vm = vm,
+                        onVoiceInputClick = {
+                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(
+                                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                                )
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your BurnOS prompt")
                             }
-                        }
-                    },
-                )
+                            runCatching { voiceLauncher.launch(intent) }.onFailure {
+                                vm.showNotice("Voice input is unavailable on this device.")
+                            }
+                        },
+                        onOpenExternalUrl = { url ->
+                            if (url.startsWith("https://", ignoreCase = true)) {
+                                runCatching {
+                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                }
+                            }
+                        },
+                    )
+                }
             }
         }
     }
