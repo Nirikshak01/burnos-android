@@ -10,3 +10,6 @@ local.properties
 captures/
 *.apk
 *.aab
+app/src/main/assets/openui-spec.json
+app/src/main/assets/openui-prompt-full.txt
+app/src/main/assets/openui-prompt-cloud.txt
