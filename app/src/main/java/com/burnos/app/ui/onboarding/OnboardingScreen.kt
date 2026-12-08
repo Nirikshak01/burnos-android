@@ -130,7 +130,7 @@ fun OnboardingScreen(
         }
         if (sensor != null) {
             runCatching {
-                sensorManager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+                sensorManager?.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
             }
         }
         onDispose {
