@@ -52,7 +52,7 @@ class ScreenshotTests {
             }
         }
         rule.waitForIdle()
-        rule.onRoot().captureRoboImage("home_light.png")
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/home_light.png")
     }
 
     @Test
@@ -70,7 +70,7 @@ class ScreenshotTests {
             }
         }
         rule.waitForIdle()
-        rule.onRoot().captureRoboImage("home_dark.png")
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/home_dark.png")
     }
 
     @Test
@@ -135,7 +135,7 @@ class ScreenshotTests {
             }
         }
         rule.waitForIdle()
-        rule.onRoot().captureRoboImage("sidebar_light.png")
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/sidebar_light.png")
     }
 
     @Test
@@ -164,7 +164,7 @@ class ScreenshotTests {
         }
         rule.mainClock.advanceTimeBy(500L)
         rule.waitForIdle()
-        rule.onRoot().captureRoboImage("travel_miniapp_light.png")
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/travel_miniapp_light.png")
     }
 
     @Test
@@ -191,6 +191,6 @@ class ScreenshotTests {
             }
         }
         rule.waitForIdle()
-        rule.onRoot().captureRoboImage("settings_light.png")
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/settings_light.png")
     }
 }

@@ -54,7 +54,7 @@ jobs:
       - name: Run unit tests & capture JVM screenshots
         run: |
           gradle recordRoborazziDebug --no-daemon
-          find app/build/outputs/roborazzi -maxdepth 3 -type f || true
+          find app -name '*.png' | grep -v '/res/' || true
 
       - name: Upload JVM screenshot renders
         if: always()
