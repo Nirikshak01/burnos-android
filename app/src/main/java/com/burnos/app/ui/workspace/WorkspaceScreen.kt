@@ -104,6 +104,11 @@ import com.burnos.app.ui.openui.MiniAppInteractionBridge
 import com.burnos.app.ui.openui.NoOpMiniAppInteractionBridge
 import com.burnos.app.ui.openui.NoOpTimerBridge
 import com.burnos.app.ui.openui.TimerBridge
+import com.burnos.app.ui.pages.CronComingSoonScreen
+import com.burnos.app.ui.pages.NotesWorkspaceScreen
+import com.burnos.app.ui.pages.ProjectsPageScreen
+import com.burnos.app.ui.pages.SchedulePageScreen
+import com.burnos.app.ui.pages.TodoPageScreen
 import com.burnos.app.ui.renderer.UiAction
 import com.burnos.app.ui.renderer.UiRenderer
 import com.burnos.app.ui.settings.SettingsScreen
@@ -238,14 +243,61 @@ fun WorkspaceScreen(
                     )
                 }
 
-                DrawerDestination.PROJECTS,
-                DrawerDestination.CRON,
-                DrawerDestination.NOTES,
-                DrawerDestination.TODO,
-                DrawerDestination.SCHEDULE -> {
-                    PartBPreviewScreen(
-                        destination = dest,
+                DrawerDestination.PROJECTS -> {
+                    ProjectsPageScreen(
+                        state = state,
+                        snackbarHostState = snackbarHostState,
                         onBack = { vm.navigateTo(DrawerDestination.HOME) },
+                        onSaveProject = vm::saveProject,
+                        onDeleteProject = vm::deleteProject,
+                        onLinkItem = vm::linkItemToProject,
+                        onUnlinkItem = vm::unlinkItemFromProject,
+                        onOpenChat = vm::openSession,
+                        onAiPrompt = vm::aiCreateProject,
+                    )
+                }
+
+                DrawerDestination.CRON -> {
+                    CronComingSoonScreen(
+                        onBack = { vm.navigateTo(DrawerDestination.HOME) },
+                    )
+                }
+
+                DrawerDestination.NOTES -> {
+                    NotesWorkspaceScreen(
+                        state = state,
+                        snackbarHostState = snackbarHostState,
+                        onBack = { vm.navigateTo(DrawerDestination.HOME) },
+                        onCreateNote = vm::createNoteAndOpen,
+                        onSaveNote = vm::saveNote,
+                        onTogglePin = vm::togglePinNote,
+                        onDeleteNote = vm::deleteNote,
+                        onAiCreateNote = vm::aiCreateNote,
+                        onShowNotice = vm::showNotice,
+                    )
+                }
+
+                DrawerDestination.TODO -> {
+                    TodoPageScreen(
+                        state = state,
+                        snackbarHostState = snackbarHostState,
+                        onBack = { vm.navigateTo(DrawerDestination.HOME) },
+                        onAddTodo = vm::addTodo,
+                        onToggleTodo = vm::toggleTodo,
+                        onUpdateTodo = vm::updateTodo,
+                        onDeleteTodo = vm::deleteTodo,
+                        onAiPrompt = vm::aiCreateTodos,
+                    )
+                }
+
+                DrawerDestination.SCHEDULE -> {
+                    SchedulePageScreen(
+                        state = state,
+                        snackbarHostState = snackbarHostState,
+                        onBack = { vm.navigateTo(DrawerDestination.HOME) },
+                        onSaveEvent = vm::saveScheduleEvent,
+                        onDeleteEvent = vm::deleteScheduleEvent,
+                        onAiPrompt = vm::aiCreateScheduleEvents,
                     )
                 }
             }
@@ -1122,76 +1174,6 @@ private fun HistoryManageDialog(
             }
         },
     )
-}
-
-@Composable
-private fun PartBPreviewScreen(
-    destination: DrawerDestination,
-    onBack: () -> Unit,
-) {
-    val p = LocalBurnOsPalette.current
-    GlassBackdrop {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding(),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .semantics { contentDescription = "Back to workspace" },
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_back),
-                        contentDescription = null,
-                        tint = p.ink,
-                    )
-                }
-                Text(
-                    text = destination.label,
-                    color = p.ink,
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
-            HorizontalDivider(color = p.border)
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                GlassCardSurface(modifier = Modifier.widthIn(max = 420.dp)) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = destination.label,
-                            color = p.ink,
-                            style = MaterialTheme.typography.headlineMedium,
-                        )
-                        Text(
-                            text = "Local Room-backed ${destination.label} view arrives in Part B.",
-                            color = p.mutedInk,
-                            style = MaterialTheme.typography.bodyMedium,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Composable

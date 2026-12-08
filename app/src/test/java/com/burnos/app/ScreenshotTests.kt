@@ -1,13 +1,23 @@
 package com.burnos.app
 
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.burnos.app.data.db.MiniAppSessionEntity
+import com.burnos.app.data.db.ScheduleEventEntity
+import com.burnos.app.data.db.TodoEntity
 import com.burnos.app.data.prefs.AppSettings
 import com.burnos.app.data.showcase.ShowcaseSpec
 import com.burnos.app.data.storage.StorageStats
+import com.burnos.app.domain.note.BlockType
+import com.burnos.app.domain.note.NoteBlock
+import com.burnos.app.domain.note.NoteDocument
+import com.burnos.app.domain.note.NoteType
 import com.burnos.app.ui.onboarding.OnboardingScreen
+import com.burnos.app.ui.pages.NotesWorkspaceScreen
+import com.burnos.app.ui.pages.SchedulePageScreen
+import com.burnos.app.ui.pages.TodoPageScreen
 import com.burnos.app.ui.renderer.OfficialOpenUiRenderer
 import com.burnos.app.ui.settings.SettingsScreen
 import com.burnos.app.ui.theme.BurnOsTheme
@@ -274,5 +284,85 @@ class ScreenshotTests {
         }
         rule.mainClock.advanceTimeBy(120L)
         rule.onRoot().captureRoboImage("build/outputs/roborazzi/onboarding_welcome_light.png")
+    }
+
+    @Test
+    fun todoAndNotesPagesLight() {
+        val now = 1_765_000_000_000L
+        val todoState = WorkspaceUiState(
+            settings = AppSettings(darkMode = false),
+            todos = listOf(
+                TodoEntity("t1", "Verify apksigner on v0.4.0", false, "2026-12-09", now, now),
+                TodoEntity("t2", "Port Ekagra Notes grid & block editor", true, null, now, now),
+            ),
+        )
+        rule.setContent {
+            BurnOsTheme(darkMode = false) {
+                TodoPageScreen(
+                    state = todoState,
+                    snackbarHostState = SnackbarHostState(),
+                    onBack = {},
+                    onAddTodo = { _, _ -> },
+                    onToggleTodo = {},
+                    onUpdateTodo = { _, _, _ -> },
+                    onDeleteTodo = {},
+                    onAiPrompt = {},
+                )
+            }
+        }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/todo_page_light.png")
+    }
+
+    @Test
+    fun notesPageLight() {
+        val now = 1_765_000_000_000L
+        val notesState = WorkspaceUiState(
+            settings = AppSettings(darkMode = false),
+            notes = listOf(
+                NoteDocument(
+                    id = "n1",
+                    title = "BurnOS Launch Prep",
+                    type = NoteType.CHECKLIST,
+                    tags = listOf("Launch", "Android"),
+                    pinned = true,
+                    blocks = listOf(
+                        NoteBlock("b1", BlockType.TODO, "Record 75s demo video", false),
+                        NoteBlock("b2", BlockType.TODO, "Verify < 30 MB APK", true),
+                    ),
+                    createdAtMs = now,
+                    updatedAtMs = now,
+                ),
+                NoteDocument(
+                    id = "n2",
+                    title = "OpenUI Notes",
+                    type = NoteType.NOTE,
+                    tags = listOf("Design"),
+                    pinned = false,
+                    blocks = listOf(
+                        NoteBlock("b3", BlockType.PARAGRAPH, "Glass surfaces, RenderEffect blur on Android 12+, clear narrative vs card rhythm."),
+                    ),
+                    createdAtMs = now,
+                    updatedAtMs = now,
+                ),
+            ),
+        )
+        rule.setContent {
+            BurnOsTheme(darkMode = false) {
+                NotesWorkspaceScreen(
+                    state = notesState,
+                    snackbarHostState = SnackbarHostState(),
+                    onBack = {},
+                    onCreateNote = { notesState.notes.first() },
+                    onSaveNote = {},
+                    onTogglePin = {},
+                    onDeleteNote = {},
+                    onAiCreateNote = { _, _ -> },
+                    onShowNotice = {},
+                )
+            }
+        }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/notes_page_light.png")
     }
 }
