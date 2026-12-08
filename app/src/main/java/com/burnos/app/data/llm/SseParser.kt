@@ -61,7 +61,7 @@ object SseParser {
             val obj = json.parseToJsonElement(rawBody).jsonObject
             val err = obj["error"] as? JsonObject
             val type = err?.get("type")?.jsonPrimitive?.contentOrNull
-            val msg = err?.get("message"]?.jsonPrimitive?.contentOrNull
+            val msg = err?.get("message")?.jsonPrimitive?.contentOrNull
             type to msg
         }.getOrNull()
         val type = parsed?.first
