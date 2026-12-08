@@ -47,6 +47,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.burnos.app.R
 import com.burnos.app.data.prefs.ProviderType
+import com.burnos.app.ui.components.GlassBackdrop
+import com.burnos.app.ui.components.GlassCardSurface
+import com.burnos.app.ui.components.glassPressScale
+import com.burnos.app.ui.theme.BurnOsLayout
 import com.burnos.app.ui.theme.LocalBurnOsPalette
 import com.burnos.app.ui.workspace.WorkspaceUiState
 
@@ -74,14 +78,14 @@ fun SettingsScreen(
     var customModelDraft by remember(settings.customModel) { mutableStateOf(settings.customModel) }
     var keyDraft by remember(settings.providerType) { mutableStateOf("") }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(p.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding(),
-    ) {
+    GlassBackdrop(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding(),
+        ) {
         // Top App Bar
         Row(
             modifier = Modifier
@@ -145,8 +149,8 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable { onSelectProvider(provider) },
-                        color = if (selected) p.surfaceVariant else p.surface,
+                            .glassPressScale { onSelectProvider(provider) },
+                        color = if (selected) p.surfaceVariant else p.glassSurface,
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(
                             width = 1.dp,
@@ -381,6 +385,7 @@ fun SettingsScreen(
             Spacer(Modifier.height(16.dp))
         }
     }
+    }
 }
 
 @Composable
@@ -396,14 +401,11 @@ private fun SettingsSection(
             style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
-        Surface(
-            color = p.surface,
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, p.border),
+        GlassCardSurface(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(BurnOsLayout.CardPadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 content()

@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -52,6 +53,100 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.burnos.app.ui.theme.BurnOsLayout
 import com.burnos.app.ui.theme.LocalBurnOsPalette
+
+/**
+ * Tactile spring press scale modifier for interactive glass pills, buttons, and rows.
+ */
+fun Modifier.glassPressScale(
+    enabled: Boolean = true,
+    pressedScale: Float = 0.965f,
+    onClick: () -> Unit,
+): Modifier = composed {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) pressedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "glass_press",
+    )
+    this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .clickable(
+            enabled = enabled,
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = onClick,
+        )
+}
+
+/**
+ * Translucent glass pill with soft hairline border, top specular highlight, and spring press feedback.
+ */
+@Composable
+fun GlassPillSurface(
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    val p = LocalBurnOsPalette.current
+    val shape = RoundedCornerShape(BurnOsLayout.PillRadius)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && onClick != null) 0.96f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "glass_pill_scale",
+    )
+    val fillBrush = if (selected) {
+        Brush.verticalGradient(listOf(p.primaryAction, p.primaryAction))
+    } else {
+        Brush.verticalGradient(listOf(p.glassSurfaceElevated, p.surfaceVariant))
+    }
+    val borderColor = if (selected) p.primaryAction else p.border
+
+    Surface(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .shadow(
+                elevation = if (p.isDark) 0.dp else 2.dp,
+                shape = shape,
+                ambientColor = p.softShadowColor,
+                spotColor = p.softShadowColor,
+            )
+            .clip(shape)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = onClick,
+                    )
+                } else {
+                    Modifier
+                }
+            ),
+        color = Color.Transparent,
+        shape = shape,
+        border = BorderStroke(1.dp, borderColor),
+    ) {
+        Box(modifier = Modifier.background(fillBrush)) {
+            content()
+        }
+    }
+}
 
 /**
  * Ambient neutral glass backdrop with soft radial orbs blurred via RenderEffect on Android 12+

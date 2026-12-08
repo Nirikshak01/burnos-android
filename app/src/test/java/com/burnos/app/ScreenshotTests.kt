@@ -75,6 +75,15 @@ class ScreenshotTests {
 
     @Test
     fun sidebarGroupedHistoryAndFixedFooter() {
+        captureSidebar(darkMode = false, outputName = "sidebar_light.png")
+    }
+
+    @Test
+    fun sidebarDark() {
+        captureSidebar(darkMode = true, outputName = "sidebar_dark.png")
+    }
+
+    private fun captureSidebar(darkMode: Boolean, outputName: String) {
         val now = System.currentTimeMillis()
         val sessions = listOf(
             MiniAppSessionEntity(
@@ -121,10 +130,10 @@ class ScreenshotTests {
             destination = DrawerDestination.HOME,
             activeSessionId = "showcase_travel",
             sessions = sessions,
-            settings = AppSettings(darkMode = false, profileName = "Jasmin"),
+            settings = AppSettings(darkMode = darkMode, profileName = "Jasmin"),
         )
         rule.setContent {
-            BurnOsTheme(darkMode = false) {
+            BurnOsTheme(darkMode = darkMode) {
                 BurnOsDrawerSheet(
                     state = state,
                     onSelectDestination = {},
@@ -135,7 +144,7 @@ class ScreenshotTests {
             }
         }
         rule.waitForIdle()
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/sidebar_light.png")
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/$outputName")
     }
 
     @Test
@@ -215,13 +224,22 @@ class ScreenshotTests {
 
     @Test
     fun fullScreenSettingsLight() {
+        captureSettings(darkMode = false, outputName = "settings_light.png")
+    }
+
+    @Test
+    fun fullScreenSettingsDark() {
+        captureSettings(darkMode = true, outputName = "settings_dark.png")
+    }
+
+    private fun captureSettings(darkMode: Boolean, outputName: String) {
         val state = WorkspaceUiState(
             destination = DrawerDestination.SETTINGS,
-            settings = AppSettings(darkMode = false, profileName = "Jasmin", hasGatewayKey = true),
+            settings = AppSettings(darkMode = darkMode, profileName = "Jasmin", hasGatewayKey = true),
             storageStats = StorageStats(httpCacheBytes = 120_000L, databaseBytes = 64_000L, datastoreBytes = 12_000L),
         )
         rule.setContent {
-            BurnOsTheme(darkMode = false) {
+            BurnOsTheme(darkMode = darkMode) {
                 SettingsScreen(
                     state = state,
                     onBack = {},
@@ -237,6 +255,6 @@ class ScreenshotTests {
             }
         }
         rule.waitForIdle()
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/settings_light.png")
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/$outputName")
     }
 }

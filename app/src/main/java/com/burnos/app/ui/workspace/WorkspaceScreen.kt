@@ -9,6 +9,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -93,6 +95,7 @@ import com.burnos.app.data.prefs.ProviderType
 import com.burnos.app.data.showcase.ShowcaseSpec
 import com.burnos.app.ui.components.GlassBackdrop
 import com.burnos.app.ui.components.GlassCardSurface
+import com.burnos.app.ui.components.GlassPillSurface
 import com.burnos.app.ui.components.PromptHeaderPill
 import com.burnos.app.ui.openui.MiniAppInteractionBridge
 import com.burnos.app.ui.openui.NoOpMiniAppInteractionBridge
@@ -165,7 +168,13 @@ fun WorkspaceScreen(
         AnimatedContent(
             targetState = state.destination,
             transitionSpec = {
-                fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(200))
+                if (targetState == DrawerDestination.HOME) {
+                    (fadeIn(tween(240)) + slideInHorizontally(tween(240)) { -it / 6 }) togetherWith
+                        (fadeOut(tween(180)) + slideOutHorizontally(tween(180)) { it / 6 })
+                } else {
+                    (fadeIn(tween(240)) + slideInHorizontally(tween(240)) { it / 6 }) togetherWith
+                        (fadeOut(tween(180)) + slideOutHorizontally(tween(180)) { -it / 6 })
+                }
             },
             label = "burnos_destination",
         ) { dest ->
@@ -505,13 +514,9 @@ private fun WorkspaceTopBar(
 
         if (!hasActiveApp) {
             Box {
-                Surface(
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 36.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable { modelMenuExpanded = true },
-                    color = p.surfaceVariant,
-                    shape = RoundedCornerShape(999.dp),
+                GlassPillSurface(
+                    modifier = Modifier.defaultMinSize(minHeight = 36.dp),
+                    onClick = { modelMenuExpanded = true },
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -587,15 +592,12 @@ private fun WorkspaceTopBar(
                 )
             }
 
-            Surface(
+            GlassPillSurface(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 38.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .clickable(onClick = onToggleRaw)
                     .semantics { contentDescription = "Toggle raw OpenUI code" },
-                color = if (state.showRaw) p.primaryAction else p.surfaceVariant,
-                shape = RoundedCornerShape(999.dp),
-                border = BorderStroke(1.dp, if (state.showRaw) p.primaryAction else p.border),
+                selected = state.showRaw,
+                onClick = onToggleRaw,
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
@@ -724,21 +726,9 @@ private fun SuggestionChipsRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(demos, key = { it.id }) { demo ->
-            val shape = RoundedCornerShape(14.dp)
-            Surface(
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 42.dp)
-                    .shadow(
-                        elevation = if (p.isDark) 0.dp else 1.dp,
-                        shape = shape,
-                        ambientColor = p.softShadowColor,
-                        spotColor = p.softShadowColor,
-                    )
-                    .clip(shape)
-                    .clickable { onSelectDemo(demo) },
-                color = p.surface,
-                shape = shape,
-                border = BorderStroke(1.dp, p.border),
+            GlassPillSurface(
+                modifier = Modifier.defaultMinSize(minHeight = 42.dp),
+                onClick = { onSelectDemo(demo) },
             ) {
                 Text(
                     text = demo.shortChip,
@@ -870,12 +860,13 @@ fun BurnOsDrawerSheet(
         drawerContainerColor = p.background,
         modifier = Modifier.width(300.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxHeight()
-                .statusBarsPadding()
-                .navigationBarsPadding(),
-        ) {
+        GlassBackdrop(modifier = Modifier.fillMaxHeight()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+            ) {
             // Top nav destinations
             Column(
                 modifier = Modifier
@@ -1050,6 +1041,7 @@ fun BurnOsDrawerSheet(
                 }
             }
         }
+        }
     }
 }
 
@@ -1111,61 +1103,65 @@ private fun PartBPreviewScreen(
     onBack: () -> Unit,
 ) {
     val p = LocalBurnOsPalette.current
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(p.background)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-    ) {
-        Row(
+    GlassBackdrop {
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
         ) {
-            IconButton(
-                onClick = onBack,
+            Row(
                 modifier = Modifier
-                    .size(48.dp)
-                    .semantics { contentDescription = "Back to workspace" },
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_back),
-                    contentDescription = null,
-                    tint = p.ink,
-                )
-            }
-            Text(
-                text = destination.label,
-                color = p.ink,
-                style = MaterialTheme.typography.titleLarge,
-            )
-        }
-        HorizontalDivider(color = p.border)
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(24.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .semantics { contentDescription = "Back to workspace" },
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_back),
+                        contentDescription = null,
+                        tint = p.ink,
+                    )
+                }
                 Text(
                     text = destination.label,
                     color = p.ink,
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.titleLarge,
                 )
-                Text(
-                    text = "Local Room-backed ${destination.label} view arrives in Part B.",
-                    color = p.mutedInk,
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                )
+            }
+            HorizontalDivider(color = p.border)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                GlassCardSurface(modifier = Modifier.widthIn(max = 420.dp)) {
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = destination.label,
+                            color = p.ink,
+                            style = MaterialTheme.typography.headlineMedium,
+                        )
+                        Text(
+                            text = "Local Room-backed ${destination.label} view arrives in Part B.",
+                            color = p.mutedInk,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
             }
         }
     }
@@ -1223,12 +1219,7 @@ private fun ErrorBannerCard(
     onTryDemo: () -> Unit,
 ) {
     val p = LocalBurnOsPalette.current
-    Surface(
-        color = p.surface,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, p.error.copy(alpha = 0.45f)),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    GlassCardSurface(elevated = true) {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),

@@ -1,10 +1,16 @@
 package com.burnos.app.ui.openui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -335,19 +342,33 @@ fun Chip(
     val p = LocalBurnOsPalette.current
     val trigger = LocalOpenUITrigger.current
     val isStreaming = LocalOpenUIIsStreaming.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && action != null && !isStreaming) 0.95f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "chip_press",
+    )
     val (bg, fg, borderCol) = when (tone) {
-        ChipTone.neutral -> Triple(p.surface, p.ink, p.border)
+        ChipTone.neutral -> Triple(p.glassSurface, p.ink, p.border)
         ChipTone.accent -> Triple(p.surfaceVariant, p.ink, p.border)
-        ChipTone.success -> Triple(p.success.copy(alpha = 0.09f), p.success, p.success.copy(alpha = 0.3f))
-        ChipTone.warning -> Triple(p.warning.copy(alpha = 0.09f), p.warning, p.warning.copy(alpha = 0.3f))
+        ChipTone.success -> Triple(p.success.copy(alpha = 0.11f), p.success, p.success.copy(alpha = 0.34f))
+        ChipTone.warning -> Triple(p.warning.copy(alpha = 0.11f), p.warning, p.warning.copy(alpha = 0.34f))
     }
     Surface(
         modifier = modifier
             .defaultMinSize(minHeight = 34.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(999.dp))
             .then(
                 if (action != null && !isStreaming) {
-                    Modifier.clickable { trigger(label, action, validateForm = false) }
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                    ) { trigger(label, action, validateForm = false) }
                 } else {
                     Modifier
                 }
@@ -1157,10 +1178,11 @@ fun HotelCard(
 ) {
     val p = LocalBurnOsPalette.current
     val safeOpenUrl = LocalSafeUrlOpener.current
+    val insideCard = LocalInsideCard.current
 
-    MinimalCardSurface(modifier = modifier) {
+    val rowContent: @Composable (Modifier) -> Unit = { rowMod ->
         Row(
-            modifier = Modifier
+            modifier = rowMod
                 .fillMaxWidth()
                 .padding(14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1206,6 +1228,21 @@ fun HotelCard(
                     )
                 }
             }
+        }
+    }
+
+    if (insideCard) {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            color = p.surfaceVariant.copy(alpha = 0.65f),
+            shape = RoundedCornerShape(BurnOsLayout.InnerRadius),
+            border = BorderStroke(1.dp, p.border),
+        ) {
+            rowContent(Modifier)
+        }
+    } else {
+        MinimalCardSurface(modifier = modifier) {
+            rowContent(Modifier)
         }
     }
 }
@@ -1383,18 +1420,20 @@ fun Quiz(
             options.forEachIndexed { idx, opt ->
                 val isPicked = pickedIndex == idx
                 val isCorrect = idx == correctIndex
-                val bg = when {
+                val targetBg = when {
                     !answered -> p.surfaceVariant
                     isCorrect -> p.success.copy(alpha = 0.12f)
                     isPicked -> p.error.copy(alpha = 0.12f)
                     else -> p.surfaceVariant
                 }
-                val borderCol = when {
+                val targetBorder = when {
                     !answered -> p.border
                     isCorrect -> p.success
                     isPicked -> p.error
                     else -> p.border
                 }
+                val bg by animateColorAsState(targetValue = targetBg, label = "quiz_bg_$idx")
+                val borderCol by animateColorAsState(targetValue = targetBorder, label = "quiz_border_$idx")
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
