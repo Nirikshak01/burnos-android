@@ -7,12 +7,19 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.burnos.app.AppContainer
 import com.burnos.app.data.db.MiniAppSessionEntity
+import com.burnos.app.data.db.ProjectEntity
+import com.burnos.app.data.db.ProjectLinkEntity
+import com.burnos.app.data.db.ScheduleEventEntity
+import com.burnos.app.data.db.TodoEntity
 import com.burnos.app.data.db.UserStateCodec
 import com.burnos.app.data.llm.SseEvent
 import com.burnos.app.data.prefs.AppSettings
 import com.burnos.app.data.prefs.ProviderType
 import com.burnos.app.data.showcase.ShowcaseSpec
 import com.burnos.app.data.storage.StorageStats
+import com.burnos.app.domain.note.NoteDocument
+import com.burnos.app.domain.note.NoteMarkdownCodec
+import com.burnos.app.domain.note.NoteType
 import com.burnos.app.ui.openui.MiniAppInteractionBridge
 import com.burnos.app.ui.openui.MiniAppUserState
 import com.burnos.app.ui.openui.PersistedChecklistItem
@@ -62,6 +69,12 @@ data class WorkspaceUiState(
     val modelsError: String? = null,
     val storageStats: StorageStats? = null,
     val pendingOpenUrl: String? = null,
+    val todos: List<TodoEntity> = emptyList(),
+    val scheduleEvents: List<ScheduleEventEntity> = emptyList(),
+    val projects: List<ProjectEntity> = emptyList(),
+    val projectLinks: List<ProjectLinkEntity> = emptyList(),
+    val notes: List<NoteDocument> = emptyList(),
+    val isPageAiBusy: Boolean = false,
 )
 
 class WorkspaceViewModel(private val container: AppContainer) : ViewModel(), MiniAppInteractionBridge {
@@ -92,6 +105,31 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel(), Min
         }
         viewModelScope.launch {
             container.avatarStorage.loadInitial()
+        }
+        viewModelScope.launch {
+            container.todoRepository.observeAll().collect { list ->
+                _uiState.update { it.copy(todos = list) }
+            }
+        }
+        viewModelScope.launch {
+            container.scheduleRepository.observeAll().collect { list ->
+                _uiState.update { it.copy(scheduleEvents = list) }
+            }
+        }
+        viewModelScope.launch {
+            container.projectRepository.observeProjects().collect { list ->
+                _uiState.update { it.copy(projects = list) }
+            }
+        }
+        viewModelScope.launch {
+            container.projectRepository.observeLinks().collect { list ->
+                _uiState.update { it.copy(projectLinks = list) }
+            }
+        }
+        viewModelScope.launch {
+            container.noteRepository.observeAll().collect { list ->
+                _uiState.update { it.copy(notes = list) }
+            }
         }
         viewModelScope.launch {
             val initialSettings = container.settingsRepository.settingsFlow.first()
@@ -423,6 +461,146 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel(), Min
         _uiState.update { it.copy(openUiStateJson = json) }
         viewModelScope.launch {
             container.sessionRepository.updateOpenUiState(sessionId, json)
+        }
+    }
+
+    // ---- Workspace Pages (To-do, Schedule, Projects, Notes) ----
+
+    fun addTodo(title: String, dueDateIso: String?) {
+        if (title.isBlank()) return
+        viewModelScope.launch { container.todoRepository.addTodo(title, dueDateIso) }
+    }
+
+    fun toggleTodo(id: String) {
+        viewModelScope.launch { container.todoRepository.toggleTodo(id) }
+    }
+
+    fun updateTodo(id: String, title: String, dueDateIso: String?) {
+        if (title.isBlank()) return
+        viewModelScope.launch { container.todoRepository.updateTodo(id, title, dueDateIso) }
+    }
+
+    fun deleteTodo(id: String) {
+        viewModelScope.launch { container.todoRepository.deleteTodo(id) }
+    }
+
+    fun aiCreateTodos(prompt: String) {
+        val clean = prompt.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isPageAiBusy = true) }
+            container.aiAssistant.generateTodos(clean)
+                .onSuccess { items ->
+                    items.forEach { container.todoRepository.addTodo(it.title, it.dueDateIso) }
+                    showNotice("Added ${items.size} to-do item(s).")
+                }
+                .onFailure { showNotice(it.message ?: "AI to-do request failed.") }
+            _uiState.update { it.copy(isPageAiBusy = false) }
+        }
+    }
+
+    fun saveScheduleEvent(
+        id: String? = null,
+        title: String,
+        dateIso: String,
+        timeHm: String,
+        notes: String = "",
+        reminderMinutesBefore: Int = 15,
+    ) {
+        if (title.isBlank()) return
+        viewModelScope.launch {
+            container.scheduleRepository.upsertEvent(id, title, dateIso, timeHm, notes, reminderMinutesBefore)
+        }
+    }
+
+    fun deleteScheduleEvent(id: String) {
+        viewModelScope.launch { container.scheduleRepository.deleteEvent(id) }
+    }
+
+    fun aiCreateScheduleEvents(prompt: String, selectedDateIso: String) {
+        val clean = prompt.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isPageAiBusy = true) }
+            container.aiAssistant.generateScheduleEvents(clean, selectedDateIso)
+                .onSuccess { events ->
+                    events.forEach {
+                        container.scheduleRepository.upsertEvent(null, it.title, it.dateIso, it.timeHm, it.notes, 15)
+                    }
+                    showNotice("Scheduled ${events.size} event(s).")
+                }
+                .onFailure { showNotice(it.message ?: "AI schedule request failed.") }
+            _uiState.update { it.copy(isPageAiBusy = false) }
+        }
+    }
+
+    fun saveProject(id: String? = null, name: String, description: String) {
+        if (name.isBlank()) return
+        viewModelScope.launch { container.projectRepository.saveProject(id, name, description) }
+    }
+
+    fun deleteProject(id: String) {
+        viewModelScope.launch { container.projectRepository.deleteProject(id) }
+    }
+
+    fun linkItemToProject(projectId: String, itemType: String, itemId: String) {
+        viewModelScope.launch { container.projectRepository.linkItem(projectId, itemType, itemId) }
+    }
+
+    fun unlinkItemFromProject(projectId: String, itemType: String, itemId: String) {
+        viewModelScope.launch { container.projectRepository.unlinkItem(projectId, itemType, itemId) }
+    }
+
+    fun aiCreateProject(prompt: String) {
+        val clean = prompt.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isPageAiBusy = true) }
+            container.aiAssistant.generateProject(clean)
+                .onSuccess { draft ->
+                    container.projectRepository.saveProject(null, draft.name, draft.description)
+                    showNotice("Created project \"${draft.name}\".")
+                }
+                .onFailure { showNotice(it.message ?: "AI project request failed.") }
+            _uiState.update { it.copy(isPageAiBusy = false) }
+        }
+    }
+
+    suspend fun createNoteAndOpen(type: NoteType = NoteType.NOTE): NoteDocument =
+        container.noteRepository.createNote(type = type)
+
+    fun saveNote(doc: NoteDocument) {
+        viewModelScope.launch { container.noteRepository.saveNote(doc) }
+    }
+
+    fun togglePinNote(id: String) {
+        viewModelScope.launch { container.noteRepository.togglePin(id) }
+    }
+
+    fun deleteNote(id: String) {
+        viewModelScope.launch { container.noteRepository.deleteNote(id) }
+    }
+
+    fun aiCreateNote(prompt: String, onCreated: (NoteDocument) -> Unit = {}) {
+        val clean = prompt.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isPageAiBusy = true) }
+            container.aiAssistant.generateNote(clean)
+                .onSuccess { draft ->
+                    val type = runCatching { NoteType.valueOf(draft.type) }.getOrDefault(NoteType.NOTE)
+                    val blocks = NoteMarkdownCodec.importMarkdown(draft.markdown)
+                    val doc = container.noteRepository.createNote(
+                        title = draft.title,
+                        type = type,
+                        tags = draft.tags,
+                        blocks = blocks,
+                    )
+                    showNotice("Created note \"${doc.title}\".")
+                    onCreated(doc)
+                }
+                .onFailure { showNotice(it.message ?: "AI note request failed.") }
+            _uiState.update { it.copy(isPageAiBusy = false) }
         }
     }
 
