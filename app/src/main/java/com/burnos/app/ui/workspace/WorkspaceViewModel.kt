@@ -1,0 +1,561 @@
+package com.burnos.app.ui.workspace
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.burnos.app.AppContainer
+import com.burnos.app.data.db.MiniAppSessionEntity
+import com.burnos.app.data.db.UserStateCodec
+import com.burnos.app.data.llm.SseEvent
+import com.burnos.app.data.prefs.AppSettings
+import com.burnos.app.data.prefs.ProviderType
+import com.burnos.app.data.showcase.ShowcaseSpec
+import com.burnos.app.data.storage.StorageStats
+import com.burnos.app.ui.openui.MiniAppInteractionBridge
+import com.burnos.app.ui.openui.MiniAppUserState
+import com.burnos.app.ui.openui.PersistedChecklistItem
+import com.burnos.app.ui.openui.PersistedNote
+import com.burnos.app.ui.renderer.UiAction
+import java.util.UUID
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class WorkspaceUiState(
+    val activeSessionId: String? = null,
+    val title: String = "BurnOS",
+    val activePrompt: String = "",
+    val openUiSource: String = "",
+    val openUiStateJson: String? = null,
+    val userState: MiniAppUserState = MiniAppUserState(),
+    val isSaved: Boolean = false,
+    val isOfflineDemo: Boolean = false,
+    val isStreaming: Boolean = false,
+    val showRaw: Boolean = false,
+    val errorBanner: String? = null,
+    val missingKeyBanner: Boolean = false,
+    val statusNotice: String? = null,
+    val promptInput: String = "",
+    val sessions: List<MiniAppSessionEntity> = emptyList(),
+    val settings: AppSettings = AppSettings(),
+    val availableModels: List<String> = emptyList(),
+    val isLoadingModels: Boolean = false,
+    val modelsError: String? = null,
+    val storageStats: StorageStats? = null,
+    val pendingOpenUrl: String? = null,
+)
+
+class WorkspaceViewModel(private val container: AppContainer) : ViewModel(), MiniAppInteractionBridge {
+    private val _uiState = MutableStateFlow(WorkspaceUiState())
+    val uiState: StateFlow<WorkspaceUiState> = _uiState.asStateFlow()
+
+    val showcaseDemos: List<ShowcaseSpec> = container.showcaseRepository.demos
+    val timerController = container.timerController
+    val renderer = container.uiRenderer
+
+    private var streamJob: Job? = null
+    private var lastSubmittedPrompt: String = ""
+
+    override val userState: MiniAppUserState
+        get() = _uiState.value.userState
+
+    init {
+        viewModelScope.launch {
+            container.sessionRepository.observeSessions().collect { list ->
+                _uiState.update { it.copy(sessions = list) }
+            }
+        }
+        viewModelScope.launch {
+            container.settingsRepository.settingsFlow.collect { settings ->
+                _uiState.update { it.copy(settings = settings) }
+            }
+        }
+        viewModelScope.launch {
+            val initialSettings = container.settingsRepository.settingsFlow.first()
+            val savedId = initialSettings.activeSessionId
+            if (!savedId.isNullOrBlank()) {
+                val entity = container.sessionRepository.getById(savedId)
+                if (entity != null) {
+                    applyLoadedSession(entity)
+                    return@launch
+                }
+            }
+        }
+        refreshStorageStats()
+    }
+
+    fun updatePromptInput(text: String) {
+        _uiState.update { it.copy(promptInput = text) }
+    }
+
+    fun toggleRawView() {
+        _uiState.update { it.copy(showRaw = !it.showRaw) }
+    }
+
+    fun toggleDarkMode() {
+        val next = !_uiState.value.settings.darkMode
+        viewModelScope.launch {
+            container.settingsRepository.setDarkMode(next)
+        }
+    }
+
+    fun newWorkspace() {
+        streamJob?.cancel()
+        _uiState.update {
+            it.copy(
+                activeSessionId = null,
+                title = "BurnOS",
+                activePrompt = "",
+                openUiSource = "",
+                openUiStateJson = null,
+                userState = MiniAppUserState(),
+                isSaved = false,
+                isOfflineDemo = false,
+                isStreaming = false,
+                showRaw = false,
+                errorBanner = null,
+                missingKeyBanner = false,
+                statusNotice = null,
+            )
+        }
+        viewModelScope.launch {
+            container.settingsRepository.setActiveSessionId(null)
+        }
+    }
+
+    fun submitPrompt(overridePrompt: String? = null) {
+        val raw = (overridePrompt ?: _uiState.value.promptInput).trim()
+        if (raw.isEmpty()) return
+        if (overridePrompt == null) {
+            _uiState.update { it.copy(promptInput = "") }
+        }
+        lastSubmittedPrompt = raw
+        launchLiveStream(prompt = raw, previousSource = _uiState.value.openUiSource.takeIf { it.isNotBlank() && !_uiState.value.isOfflineDemo })
+    }
+
+    fun retryLastPrompt() {
+        val prompt = lastSubmittedPrompt.ifBlank { _uiState.value.activePrompt }
+        if (prompt.isBlank()) return
+        launchLiveStream(prompt = prompt, previousSource = null)
+    }
+
+    fun stopStreaming() {
+        streamJob?.cancel()
+        _uiState.update { it.copy(isStreaming = false) }
+        persistActiveSession()
+    }
+
+    fun launchShowcase(spec: ShowcaseSpec) {
+        streamJob?.cancel()
+        val sessionId = "showcase_${spec.id}_${UUID.randomUUID().toString().take(8)}"
+        _uiState.update {
+            it.copy(
+                activeSessionId = sessionId,
+                title = spec.title,
+                activePrompt = spec.prompt,
+                openUiSource = "",
+                openUiStateJson = null,
+                userState = MiniAppUserState(),
+                isSaved = false,
+                isOfflineDemo = true,
+                isStreaming = true,
+                errorBanner = null,
+                missingKeyBanner = false,
+                statusNotice = null,
+            )
+        }
+        streamJob = viewModelScope.launch {
+            container.settingsRepository.setActiveSessionId(sessionId)
+            container.showcaseRepository.streamSimulated(spec).collect { partial ->
+                _uiState.update { it.copy(openUiSource = partial) }
+            }
+            _uiState.update { it.copy(isStreaming = false) }
+            persistActiveSession(providerLabel = "Offline demo")
+        }
+    }
+
+    fun openSession(entity: MiniAppSessionEntity) {
+        streamJob?.cancel()
+        applyLoadedSession(entity)
+        viewModelScope.launch {
+            container.settingsRepository.setActiveSessionId(entity.id)
+        }
+    }
+
+    fun toggleSavedCurrent() {
+        val id = _uiState.value.activeSessionId ?: return
+        val next = !_uiState.value.isSaved
+        _uiState.update {
+            it.copy(
+                isSaved = next,
+                statusNotice = if (next) "Saved mini-app pinned to drawer." else "Removed from Saved.",
+            )
+        }
+        viewModelScope.launch {
+            persistActiveSessionNow()
+            container.sessionRepository.setSaved(id, next)
+        }
+    }
+
+    fun deleteSession(id: String) {
+        viewModelScope.launch {
+            container.sessionRepository.deleteSession(id)
+            if (_uiState.value.activeSessionId == id) {
+                newWorkspace()
+            }
+            refreshStorageStats()
+        }
+    }
+
+    fun handleUiAction(action: UiAction) {
+        when (action) {
+            is UiAction.Save -> {
+                val id = _uiState.value.activeSessionId ?: return
+                val nextTitle = action.title?.takeIf { it.isNotBlank() } ?: _uiState.value.title
+                _uiState.update {
+                    it.copy(
+                        title = nextTitle,
+                        isSaved = true,
+                        statusNotice = "Saved \"$nextTitle\" offline.",
+                    )
+                }
+                viewModelScope.launch {
+                    persistActiveSessionNow()
+                    container.sessionRepository.setSaved(id, true)
+                }
+            }
+            is UiAction.StartTimer -> {
+                timerController.startOrResume(
+                    timerId = "action_${action.label.hashCode()}",
+                    label = action.label,
+                    durationSeconds = action.seconds.coerceAtLeast(1L),
+                )
+            }
+            is UiAction.Toggle -> {
+                val nextMap = _uiState.value.userState.toggles.toMutableMap().apply {
+                    put(action.key, action.value)
+                }
+                updateUserState { it.copy(toggles = nextMap) }
+            }
+            is UiAction.OpenUrl -> {
+                val trimmed = action.url.trim()
+                if (trimmed.startsWith("https://", ignoreCase = true)) {
+                    _uiState.update { it.copy(pendingOpenUrl = trimmed) }
+                } else {
+                    _uiState.update { it.copy(statusNotice = "Blocked non-HTTPS link.") }
+                }
+            }
+            is UiAction.Refine -> {
+                submitPrompt(action.prompt)
+            }
+        }
+    }
+
+    fun dismissOpenUrl() {
+        _uiState.update { it.copy(pendingOpenUrl = null) }
+    }
+
+    fun clearStatusNotice() {
+        _uiState.update { it.copy(statusNotice = null) }
+    }
+
+    fun onOpenUiStateChanged(json: String) {
+        val sessionId = _uiState.value.activeSessionId ?: return
+        _uiState.update { it.copy(openUiStateJson = json) }
+        viewModelScope.launch {
+            container.sessionRepository.updateOpenUiState(sessionId, json)
+        }
+    }
+
+    // ---- MiniAppInteractionBridge (Notes & Checklists persisted directly to Room) ----
+
+    override fun toggleChecklistItem(
+        checklistId: String,
+        itemId: String,
+        defaults: List<PersistedChecklistItem>,
+    ) {
+        updateUserState { state ->
+            val current = state.checklists[checklistId] ?: defaults
+            val updated = current.map { item ->
+                if (item.id == itemId) item.copy(done = !item.done) else item
+            }
+            state.copy(checklists = state.checklists + (checklistId to updated))
+        }
+    }
+
+    override fun editChecklistItem(
+        checklistId: String,
+        itemId: String,
+        newLabel: String,
+        defaults: List<PersistedChecklistItem>,
+    ) {
+        updateUserState { state ->
+            val current = state.checklists[checklistId] ?: defaults
+            val updated = current.map { item ->
+                if (item.id == itemId) item.copy(label = newLabel) else item
+            }
+            state.copy(checklists = state.checklists + (checklistId to updated))
+        }
+    }
+
+    override fun addChecklistItem(
+        checklistId: String,
+        label: String,
+        defaults: List<PersistedChecklistItem>,
+    ) {
+        updateUserState { state ->
+            val current = state.checklists[checklistId] ?: defaults
+            val added = current + PersistedChecklistItem(
+                id = UUID.randomUUID().toString().take(8),
+                label = label,
+                done = false,
+            )
+            state.copy(checklists = state.checklists + (checklistId to added))
+        }
+    }
+
+    override fun deleteChecklistItem(
+        checklistId: String,
+        itemId: String,
+        defaults: List<PersistedChecklistItem>,
+    ) {
+        updateUserState { state ->
+            val current = state.checklists[checklistId] ?: defaults
+            val updated = current.filterNot { it.id == itemId }
+            state.copy(checklists = state.checklists + (checklistId to updated))
+        }
+    }
+
+    override fun saveNoteEdit(noteId: String, title: String, body: String) {
+        updateUserState { state ->
+            val note = PersistedNote(id = noteId, title = title, body = body)
+            state.copy(notes = state.notes + (noteId to note))
+        }
+    }
+
+    private fun updateUserState(transform: (MiniAppUserState) -> MiniAppUserState) {
+        val next = transform(_uiState.value.userState)
+        _uiState.update { it.copy(userState = next) }
+        val sessionId = _uiState.value.activeSessionId ?: return
+        viewModelScope.launch {
+            persistActiveSessionNow()
+            container.sessionRepository.updateUserState(sessionId, UserStateCodec.encode(next))
+        }
+    }
+
+    // ---- Settings & Storage ----
+
+    fun setProviderType(type: ProviderType) {
+        viewModelScope.launch {
+            container.settingsRepository.setProviderType(type)
+            _uiState.update { it.copy(availableModels = emptyList(), modelsError = null) }
+        }
+    }
+
+    fun updateGatewayModel(model: String) {
+        viewModelScope.launch { container.settingsRepository.setGatewayModel(model) }
+    }
+
+    fun updateCustomProvider(baseUrl: String, model: String) {
+        viewModelScope.launch { container.settingsRepository.setCustomProvider(baseUrl, model) }
+    }
+
+    fun saveApiKey(providerType: ProviderType, rawKey: String) {
+        viewModelScope.launch {
+            container.settingsRepository.saveApiKey(providerType, rawKey)
+            _uiState.update {
+                it.copy(
+                    missingKeyBanner = false,
+                    errorBanner = null,
+                    statusNotice = if (rawKey.isBlank()) "API key cleared." else "API key encrypted & saved locally.",
+                )
+            }
+        }
+    }
+
+    fun refreshModels() {
+        viewModelScope.launch {
+            val settings = container.settingsRepository.settingsFlow.first()
+            val apiKey = container.settingsRepository.getDecryptedApiKey(settings.providerType)
+            if (apiKey.isBlank()) {
+                _uiState.update { it.copy(modelsError = "Paste an API key first to query /models.") }
+                return@launch
+            }
+            _uiState.update { it.copy(isLoadingModels = true, modelsError = null) }
+            val result = container.sseClient.fetchModels(settings.activeBaseUrl, apiKey)
+            result.onSuccess { models ->
+                _uiState.update {
+                    it.copy(
+                        isLoadingModels = false,
+                        availableModels = models,
+                        modelsError = if (models.isEmpty()) "No models returned." else null,
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(isLoadingModels = false, modelsError = err.message ?: "Failed to load models.")
+                }
+            }
+        }
+    }
+
+    fun refreshStorageStats() {
+        viewModelScope.launch {
+            val stats = container.storageManager.measure()
+            _uiState.update { it.copy(storageStats = stats) }
+        }
+    }
+
+    fun clearCacheKeepSaved() {
+        viewModelScope.launch {
+            val stats = container.storageManager.clearCacheKeepSaved()
+            _uiState.update {
+                it.copy(
+                    storageStats = stats,
+                    statusNotice = "Cleared HTTP cache and unsaved history. Saved mini-apps kept.",
+                )
+            }
+        }
+    }
+
+    // ---- Internal Helpers ----
+
+    private fun launchLiveStream(prompt: String, previousSource: String?) {
+        streamJob?.cancel()
+        streamJob = viewModelScope.launch {
+            val settings = container.settingsRepository.settingsFlow.first()
+            val apiKey = container.settingsRepository.getDecryptedApiKey(settings.providerType)
+            if (apiKey.isBlank()) {
+                _uiState.update {
+                    it.copy(
+                        errorBanner = "No API key configured for ${settings.providerType.label}. Add your key in Settings or try an Offline Showcase demo.",
+                        missingKeyBanner = true,
+                        isStreaming = false,
+                    )
+                }
+                return@launch
+            }
+
+            val sessionId = if (previousSource != null && _uiState.value.activeSessionId != null) {
+                _uiState.value.activeSessionId!!
+            } else {
+                "live_${UUID.randomUUID().toString().take(10)}"
+            }
+            val title = deriveTitle(prompt)
+            val systemPrompt = container.promptLoader.loadForProvider(settings.providerType)
+
+            _uiState.update {
+                it.copy(
+                    activeSessionId = sessionId,
+                    title = title,
+                    activePrompt = prompt,
+                    openUiSource = "",
+                    openUiStateJson = if (previousSource != null) it.openUiStateJson else null,
+                    userState = if (previousSource != null) it.userState else MiniAppUserState(),
+                    isOfflineDemo = false,
+                    isStreaming = true,
+                    errorBanner = null,
+                    missingKeyBanner = false,
+                    statusNotice = null,
+                )
+            }
+            container.settingsRepository.setActiveSessionId(sessionId)
+
+            val buffer = StringBuilder()
+            var failureMessage: String? = null
+            container.sseClient.streamCompletion(
+                baseUrl = settings.activeBaseUrl,
+                apiKey = apiKey,
+                model = settings.activeModel,
+                systemPrompt = systemPrompt,
+                userPrompt = prompt,
+                previousOpenUiSource = previousSource,
+            ).collect { event ->
+                when (event) {
+                    is SseEvent.Delta -> {
+                        buffer.append(event.text)
+                        _uiState.update { it.copy(openUiSource = buffer.toString()) }
+                    }
+                    is SseEvent.Done -> Unit
+                    is SseEvent.Failure -> {
+                        failureMessage = event.message
+                    }
+                    SseEvent.Ignore -> Unit
+                }
+            }
+
+            _uiState.update {
+                it.copy(
+                    isStreaming = false,
+                    errorBanner = failureMessage,
+                )
+            }
+            if (buffer.isNotEmpty()) {
+                persistActiveSessionNow(providerLabel = settings.providerType.label)
+            }
+            refreshStorageStats()
+        }
+    }
+
+    private fun applyLoadedSession(entity: MiniAppSessionEntity) {
+        _uiState.update {
+            it.copy(
+                activeSessionId = entity.id,
+                title = entity.title,
+                activePrompt = entity.prompt,
+                openUiSource = entity.openUiSource,
+                openUiStateJson = entity.openUiStateJson,
+                userState = UserStateCodec.decode(entity.userStateJson),
+                isSaved = entity.isSaved,
+                isOfflineDemo = entity.isOfflineDemo,
+                isStreaming = false,
+                errorBanner = null,
+                missingKeyBanner = false,
+            )
+        }
+    }
+
+    private fun persistActiveSession(providerLabel: String? = null) {
+        viewModelScope.launch {
+            persistActiveSessionNow(providerLabel)
+        }
+    }
+
+    private suspend fun persistActiveSessionNow(providerLabel: String? = null) {
+        val s = _uiState.value
+        val id = s.activeSessionId ?: return
+        if (s.openUiSource.isBlank()) return
+        val existing = container.sessionRepository.getById(id)
+        val now = System.currentTimeMillis()
+        val entity = MiniAppSessionEntity(
+            id = id,
+            title = s.title,
+            prompt = s.activePrompt,
+            openUiSource = s.openUiSource,
+            openUiStateJson = s.openUiStateJson,
+            userStateJson = UserStateCodec.encode(s.userState),
+            isSaved = s.isSaved,
+            isOfflineDemo = s.isOfflineDemo,
+            providerLabel = providerLabel ?: existing?.providerLabel ?: s.settings.providerType.label,
+            createdAtMs = existing?.createdAtMs ?: now,
+            updatedAtMs = now,
+        )
+        container.sessionRepository.saveSession(entity)
+    }
+
+    private fun deriveTitle(prompt: String): String {
+        val clean = prompt.trim().replace(Regex("\\s+"), " ")
+        return if (clean.length <= 36) clean else clean.take(33) + "…"
+    }
+
+    class Factory(private val container: AppContainer) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return WorkspaceViewModel(container) as T
+        }
+    }
+}

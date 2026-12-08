@@ -36,13 +36,23 @@ jobs:
         with:
           gradle-version: "9.8.2"
 
-      - name: Export OpenUI spec & run unit tests
-        run: gradle openuiExportSpec testDebugUnitTest --no-daemon
+      - name: Setup Node.js for OpenUI prompt generation
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
 
-      - name: Verify exported openui-spec.json
+      - name: Export OpenUI spec & generate prompts + validate showcase
         run: |
+          gradle openuiExportSpec --no-daemon
           test -f app/src/main/assets/openui-spec.json
-          head -n 40 app/src/main/assets/openui-spec.json
+          mkdir -p "$RUNNER_TEMP/openui-tools"
+          npm install --prefix "$RUNNER_TEMP/openui-tools" --no-save @openuidev/lang-core
+          OPENUI_TOOLS_MODULES="$RUNNER_TEMP/openui-tools/node_modules" node scripts/generate-prompt.mjs
+          test -f app/src/main/assets/openui-prompt-full.txt
+          test -f app/src/main/assets/openui-prompt-cloud.txt
+
+      - name: Run unit tests
+        run: gradle testDebugUnitTest --no-daemon
 
       - name: Prepare release signing keystore
         id: keystore
