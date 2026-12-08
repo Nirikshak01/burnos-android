@@ -26,6 +26,9 @@ interface SessionDao {
     @Query("UPDATE mini_app_sessions SET isSaved = :saved, updatedAtMs = :updatedAtMs WHERE id = :id")
     suspend fun setSaved(id: String, saved: Boolean, updatedAtMs: Long)
 
+    @Query("UPDATE mini_app_sessions SET title = :title, updatedAtMs = :updatedAtMs WHERE id = :id")
+    suspend fun rename(id: String, title: String, updatedAtMs: Long)
+
     @Query("DELETE FROM mini_app_sessions WHERE id = :id")
     suspend fun deleteById(id: String)
 

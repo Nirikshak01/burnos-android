@@ -36,6 +36,7 @@ data class AppSettings(
     val hasCustomKey: Boolean = false,
     val darkMode: Boolean = false,
     val activeSessionId: String? = null,
+    val profileName: String = "Local Profile",
 ) {
     val activeBaseUrl: String
         get() = when (providerType) {
@@ -66,6 +67,7 @@ class SettingsRepository(private val context: Context) {
         val ENCRYPTED_CUSTOM_KEY = stringPreferencesKey("enc_custom_key")
         val DARK_MODE = booleanPreferencesKey("dark_mode")
         val ACTIVE_SESSION_ID = stringPreferencesKey("active_session_id")
+        val PROFILE_NAME = stringPreferencesKey("profile_name")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -81,6 +83,7 @@ class SettingsRepository(private val context: Context) {
             hasCustomKey = !prefs[Keys.ENCRYPTED_CUSTOM_KEY].isNullOrEmpty(),
             darkMode = prefs[Keys.DARK_MODE] ?: false,
             activeSessionId = prefs[Keys.ACTIVE_SESSION_ID],
+            profileName = prefs[Keys.PROFILE_NAME]?.takeIf { it.isNotBlank() } ?: "Local Profile",
         )
     }
 
@@ -134,5 +137,10 @@ class SettingsRepository(private val context: Context) {
             if (sessionId.isNullOrBlank()) prefs.remove(Keys.ACTIVE_SESSION_ID)
             else prefs[Keys.ACTIVE_SESSION_ID] = sessionId
         }
+    }
+
+    suspend fun setProfileName(name: String) {
+        val cleaned = name.trim().ifEmpty { "Local Profile" }
+        context.settingsDataStore.edit { it[Keys.PROFILE_NAME] = cleaned }
     }
 }

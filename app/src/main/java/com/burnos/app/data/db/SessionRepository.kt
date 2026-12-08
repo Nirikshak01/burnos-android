@@ -32,6 +32,13 @@ class SessionRepository(
         dao.setSaved(id, saved, System.currentTimeMillis())
     }
 
+    suspend fun renameSession(id: String, title: String) = withContext(Dispatchers.IO) {
+        val cleaned = title.trim()
+        if (cleaned.isNotEmpty()) {
+            dao.rename(id, cleaned, System.currentTimeMillis())
+        }
+    }
+
     suspend fun deleteSession(id: String) = withContext(Dispatchers.IO) {
         dao.deleteById(id)
         checkpointWal()
