@@ -245,11 +245,6 @@ class ScreenshotTests {
                     state = state,
                     onBack = {},
                     onUpdateProfileName = {},
-                    onSelectProvider = {},
-                    onUpdateGatewayModel = {},
-                    onUpdateCustomProvider = { _, _ -> },
-                    onSaveApiKey = { _, _ -> },
-                    onRefreshModels = {},
                     onToggleDarkMode = {},
                     onClearCache = {},
                 )

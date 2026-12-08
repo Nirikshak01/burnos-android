@@ -147,6 +147,7 @@ fun WorkspaceScreen(
         drawerContent = {
             BurnOsDrawerSheet(
                 state = state,
+                avatarBitmap = avatarBitmap,
                 onSelectDestination = { dest ->
                     scope.launch { drawerState.close() }
                     if (dest == DrawerDestination.HOME) {
@@ -224,13 +225,14 @@ fun WorkspaceScreen(
                 DrawerDestination.SETTINGS -> {
                     SettingsScreen(
                         state = state,
+                        avatarBitmap = avatarBitmap,
                         onBack = { vm.navigateTo(DrawerDestination.HOME) },
                         onUpdateProfileName = vm::setProfileName,
-                        onSelectProvider = vm::setProviderType,
-                        onUpdateGatewayModel = vm::updateGatewayModel,
-                        onUpdateCustomProvider = vm::updateCustomProvider,
+                        onPickProfileImage = vm::pickProfileImage,
+                        onClearProfileImage = vm::clearProfileImage,
+                        onDetectModels = vm::detectProviderAndModels,
+                        onSelectDetectedModel = vm::selectDetectedModel,
                         onSaveApiKey = vm::saveApiKey,
-                        onRefreshModels = vm::refreshModels,
                         onToggleDarkMode = vm::toggleDarkMode,
                         onClearCache = vm::clearCacheKeepSaved,
                     )
@@ -888,6 +890,7 @@ private fun PillPromptInput(
 @Composable
 fun BurnOsDrawerSheet(
     state: WorkspaceUiState,
+    avatarBitmap: Bitmap? = null,
     onSelectDestination: (DrawerDestination) -> Unit,
     onOpenSession: (MiniAppSessionEntity) -> Unit,
     onLongPressSession: (MiniAppSessionEntity) -> Unit,
@@ -1027,12 +1030,14 @@ fun BurnOsDrawerSheet(
                 }
             }
 
-            // Bottom fixed footer: local profile on left, settings icon on right
+            // Bottom fixed footer: local profile on left, settings icon on right (entire footer opens Settings)
             HorizontalDivider(color = p.border)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .clickable(onClick = onOpenSettings)
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .semantics { contentDescription = "Open settings" },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -1041,24 +1046,11 @@ fun BurnOsDrawerSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    val initial = state.settings.profileName
-                        .trim()
-                        .firstOrNull()
-                        ?.uppercaseChar()
-                        ?.toString() ?: "B"
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(p.primaryAction),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = initial,
-                            color = p.onPrimaryAction,
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
+                    ProfileAvatarCircle(
+                        name = state.settings.profileName,
+                        avatarBitmap = avatarBitmap,
+                        size = 36.dp,
+                    )
                     Text(
                         text = state.settings.profileName,
                         color = p.ink,
@@ -1068,19 +1060,12 @@ fun BurnOsDrawerSheet(
                     )
                 }
 
-                IconButton(
-                    onClick = onOpenSettings,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .semantics { contentDescription = "Open settings" },
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_settings),
-                        contentDescription = null,
-                        tint = p.ink,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+                Icon(
+                    painter = painterResource(R.drawable.ic_settings),
+                    contentDescription = null,
+                    tint = p.ink,
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
         }
