@@ -1,0 +1,17 @@
+root = Stack([hdr, focusTimer, osChecklist, note1, note2, actions])
+hdr = Header("OS Exam Deep Study", "25-minute Pomodoro + persistent revision notes", "STUDY")
+
+focusTimer = Timer("os_deep_focus", "Deep Focus — Operating Systems", 1500, false)
+
+osChecklist = Checklist("os_exam_topics", "Core Exam Checklist", [chk1, chk2, chk3, chk4], true)
+chk1 = ChecklistItem("cpu", "CPU Scheduling: SJF vs Round Robin turnaround math", true)
+chk2 = ChecklistItem("deadlock", "Deadlock: Banker's Algorithm & 4 Coffman conditions", false)
+chk3 = ChecklistItem("paging", "Virtual Memory: TLB hit ratio & page fault cost", false)
+chk4 = ChecklistItem("sync", "Semaphores: Producer-Consumer & Dining Philosophers", false)
+
+note1 = NoteCard("os_note_deadlock", "Deadlock Quick Formula", "Four necessary conditions: Mutual Exclusion, Hold and Wait, No Preemption, Circular Wait. Break any one to prevent deadlock; use Banker's Algorithm for avoidance.", "CHEAT SHEET", true)
+note2 = NoteCard("os_note_paging", "Effective Access Time (EAT)", "EAT = α(TLB + Mem) + (1 - α)(TLB + 2·Mem). Watch units carefully when page-fault service time is given in milliseconds vs nanoseconds.", "MEMORY", true)
+
+actions = Row([saveBtn, quizBtn])
+saveBtn = Button("Pin Study Pack", @Save("OS Exam Deep Study"), "primary")
+quizBtn = Button("Add practice quiz", @ToAssistant("Add 2 OS virtual memory practice quiz questions to this study pack"), "secondary")

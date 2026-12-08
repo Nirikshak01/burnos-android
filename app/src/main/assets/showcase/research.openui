@@ -1,0 +1,30 @@
+root = Stack([hdr, chipRow, tabs, quizCard, actions])
+hdr = Header("Attention Is All You Need", "Paper Breakdown • Vaswani et al. (arXiv:1706.03762)", "RESEARCH")
+chipRow = Row([c1, c2, c3])
+c1 = Chip("Transformers", "accent")
+c2 = Chip("Self-Attention", "neutral")
+c3 = Chip("O(n²) Sequence", "warning")
+
+tabs = Tabs([summaryTab, stepsTab, mathTab])
+
+summaryTab = TabItem("Overview", [sumCard, takeawayCard])
+sumCard = Card([sumText], "Core Contribution")
+sumText = Text("Replaced recurrent and convolutional layers entirely with multi-head self-attention, enabling parallel sequence training across GPUs and capturing long-range dependencies in O(1) sequential operations.")
+takeawayCard = DetailSheet("3 Key Takeaways", "Tap to expand notes", "1. Scaled dot-product attention divides by sqrt(d_k) to prevent softmax saturation.\n2. Positional encodings inject token order via sine/cosine frequencies.\n3. Multi-head attention lets the model attend to syntax and semantics simultaneously.", "TAKEAWAYS")
+
+stepsTab = TabItem("How It Works", [archSteps])
+archSteps = Steps([st1, st2, st3, st4])
+st1 = StepItem("Embed + Positional Encoding", "Map tokens to d_model vectors and add sinusoidal position signals.")
+st2 = StepItem("Project Q, K, V", "Linearly split embeddings into h parallel attention heads.")
+st3 = StepItem("Scaled Dot-Product Attention", "Compute softmax((Q·K^T) / sqrt(d_k)) · V independently per head.")
+st4 = StepItem("Residual + Feed-Forward", "Concatenate heads, apply LayerNorm with residual skip connections, and pass through MLP.")
+
+mathTab = TabItem("Equation", [eqText, eqExplain])
+eqText = Text("Attention(Q, K, V) = softmax((Q · Kᵀ) / √d_k) · V", "code")
+eqExplain = Text("Without dividing by √d_k, large dot products push softmax into regions with tiny gradients.", "muted")
+
+quizCard = Quiz("Why does scaled dot-product attention divide by √d_k?", ["To speed up matrix multiplication on CPUs", "To prevent large dot products from pushing softmax into tiny-gradient regions", "To eliminate the need for positional encodings", "To make attention complexity O(n)"], 1, "As d_k grows, dot products grow in variance; dividing by √d_k keeps variance at 1 so softmax gradients remain healthy.")
+
+actions = Row([saveBtn, deeperBtn])
+saveBtn = Button("Save Explainer", @Save("Transformer Paper"), "primary")
+deeperBtn = Button("Compare FlashAttention", @ToAssistant("Explain how FlashAttention optimizes this exact equation without changing math"), "secondary")

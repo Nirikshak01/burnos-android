@@ -1,0 +1,18 @@
+root = Stack([hdr, tagsRow, carousel, pickDetail, actions])
+hdr = Header("Trending Anime Discovery", "Curated offline sample • Live Jikan v4 arrives in P1", "MEDIA")
+tagsRow = Row([t1, t2, t3])
+t1 = Chip("Action & Fantasy", "accent")
+t2 = Chip("Top Rated", "success")
+t3 = Chip("Swipe Posters", "neutral")
+
+carousel = PosterCarousel([p1, p2, p3, p4])
+p1 = PosterItem("52991", "Frieren: Beyond Journey's End", "28 eps • Madhouse", "9.31", null, "After a ten-year quest to defeat the Demon King, elven mage Frieren embarks on a quiet journey to understand humanity and fleeting memories.")
+p2 = PosterItem("51009", "Jujutsu Kaisen S2", "23 eps • MAPPA", "8.75", null, "Gojo and Geto's past at Jujutsu High unravels before the Shibuya Incident pushes modern sorcerers to their breaking point.")
+p3 = PosterItem("55701", "Dandadan", "12 eps • Science SARU", "8.62", null, "Two high schoolers bet on whether ghosts or aliens are real—and instantly collide with both in kinetic, high-energy chaos.")
+p4 = PosterItem("52299", "Solo Leveling", "12 eps • A-1 Pictures", "8.29", null, "The weakest hunter awakens a hidden leveling system inside a double dungeon and begins ascending alone.")
+
+pickDetail = DetailSheet("Why swipeable cards over chat text?", "BurnOS Media Pattern", "HorizontalPager keeps posters, scores, and tap-to-inspect synopses native and fast without dumping long walls of markdown.", "UX NOTE")
+
+actions = Row([saveBtn, filterBtn])
+saveBtn = Button("Save List", @Save("Trending Anime"), "primary")
+filterBtn = Button("More sci-fi picks", @ToAssistant("Show 4 acclaimed sci-fi anime series with scores"), "secondary")
