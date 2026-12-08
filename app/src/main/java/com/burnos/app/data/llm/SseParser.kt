@@ -18,8 +18,14 @@ sealed interface SseEvent {
     data object Ignore : SseEvent
 }
 
+data class ParsedAssistantOutput(
+    val narrativePreamble: String,
+    val openUiProgram: String,
+)
+
 object SseParser {
     private val json = Json { ignoreUnknownKeys = true }
+    private val openUiLineRegex = Regex("""^[A-Za-z_][A-Za-z0-9_]*\s*=\s*.*""")
 
     fun parseLine(rawLine: String): SseEvent {
         val line = rawLine.trimEnd('\r')
@@ -46,6 +52,7 @@ object SseParser {
             val firstChoice = choices?.firstOrNull()?.jsonObject
             val delta = firstChoice?.get("delta")?.jsonObject
             val content = delta?.get("content")?.jsonPrimitive?.contentOrNull
+                ?: firstChoice?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
             if (!content.isNullOrEmpty()) {
                 SseEvent.Delta(content)
             } else {
@@ -53,6 +60,34 @@ object SseParser {
             }
         }.getOrElse {
             SseEvent.Ignore
+        }
+    }
+
+    fun parseNonStreamingJson(rawBody: String): SseEvent {
+        return runCatching {
+            val obj = json.parseToJsonElement(rawBody).jsonObject
+            val errObj = obj["error"] as? JsonObject
+            if (errObj != null) {
+                val msg = errObj["message"]?.jsonPrimitive?.contentOrNull ?: "Request refused by provider."
+                val type = errObj["type"]?.jsonPrimitive?.contentOrNull
+                val code = errObj["code"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+                return SseEvent.Failure(
+                    message = formatProviderError(code, type, msg),
+                    errorType = type,
+                    statusCode = code,
+                )
+            }
+            val content = obj["choices"]?.jsonArray
+                ?.firstOrNull()?.jsonObject
+                ?.get("message")?.jsonObject
+                ?.get("content")?.jsonPrimitive?.contentOrNull
+            if (!content.isNullOrBlank()) {
+                SseEvent.Delta(content)
+            } else {
+                SseEvent.Failure("Empty completion returned by provider.")
+            }
+        }.getOrElse {
+            SseEvent.Failure("Unexpected non-streaming response from provider.")
         }
     }
 
@@ -106,5 +141,49 @@ object SseParser {
             withoutFirst
         }
         return withoutLast.joinToString("\n")
+    }
+
+    /**
+     * Separates optional plain-text preamble emitted by custom models from the OpenUI Lang program
+     * (whether fenced or unfenced) so prose never corrupts OpenUIView parsing.
+     */
+    fun extractOpenUiAndNarrative(raw: String): ParsedAssistantOutput {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ParsedAssistantOutput(narrativePreamble = "", openUiProgram = "")
+
+        val lines = raw.lines()
+        val firstFenceIdx = lines.indexOfFirst { it.trimStart().startsWith("```") }
+        val firstProgramIdx = lines.indexOfFirst { line ->
+            val t = line.trimStart()
+            t.startsWith("root =") || t.startsWith("root=") || openUiLineRegex.matches(t)
+        }
+
+        if (firstFenceIdx >= 0 && (firstProgramIdx < 0 || firstFenceIdx <= firstProgramIdx)) {
+            val preamble = lines.take(firstFenceIdx).joinToString("\n").trim()
+            val afterOpening = lines.drop(firstFenceIdx + 1)
+            val closingFenceIdx = afterOpening.indexOfFirst { it.trim() == "```" }
+            val programLines = if (closingFenceIdx >= 0) afterOpening.take(closingFenceIdx) else afterOpening
+            return ParsedAssistantOutput(
+                narrativePreamble = preamble,
+                openUiProgram = programLines.joinToString("\n").trim(),
+            )
+        }
+
+        if (firstProgramIdx >= 0) {
+            val preamble = lines.take(firstProgramIdx).joinToString("\n").trim()
+            val program = lines.drop(firstProgramIdx)
+                .filterNot { it.trim().startsWith("```") }
+                .joinToString("\n")
+                .trim()
+            return ParsedAssistantOutput(
+                narrativePreamble = preamble,
+                openUiProgram = program,
+            )
+        }
+
+        return ParsedAssistantOutput(
+            narrativePreamble = trimmed,
+            openUiProgram = "",
+        )
     }
 }

@@ -48,4 +48,26 @@ class SseParserTest {
         val stripped = SseParser.stripMarkdownFences(raw)
         assertEquals("root = Stack([hdr])\nhdr = Header(\"Hello\")", stripped)
     }
+
+    @Test
+    fun extractsNarrativePreambleAndFencedOpenUi() {
+        val raw = """
+            Here is your note card.
+            ```openui
+            root = Stack([hdr, note])
+            hdr = Header("Quick Note")
+            note = NoteCard("n1", "Ideas", "Ship v0.3.0")
+            ```
+        """.trimIndent()
+        val parsed = SseParser.extractOpenUiAndNarrative(raw)
+        assertEquals("Here is your note card.", parsed.narrativePreamble)
+        assertTrue(parsed.openUiProgram.startsWith("root = Stack([hdr, note])"))
+    }
+
+    @Test
+    fun parsesNonStreamingJsonCompletion() {
+        val raw = """{"choices":[{"message":{"content":"root = Stack([hdr])"}}]}"""
+        val event = SseParser.parseNonStreamingJson(raw)
+        assertEquals(SseEvent.Delta("root = Stack([hdr])"), event)
+    }
 }
