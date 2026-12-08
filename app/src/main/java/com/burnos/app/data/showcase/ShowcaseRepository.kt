@@ -32,9 +32,16 @@ class ShowcaseRepository(private val context: Context) {
         ShowcaseSpec(
             id = "study",
             title = "OS Exam + Focus Timer",
-            shortChip = "OS notes + 25m timer",
-            prompt = "Help me take notes for OS exam and set a 25-minute deep study timer",
+            shortChip = "Study schedule",
+            prompt = "Make me a study schedule for OS exam with a 25-minute deep study timer",
             assetPath = "showcase/study.openui",
+        ),
+        ShowcaseSpec(
+            id = "note",
+            title = "Sprint Architecture Note",
+            shortChip = "Create a note",
+            prompt = "Create a note for BurnOS sprint architecture with action items",
+            assetPath = "showcase/note.openui",
         ),
         ShowcaseSpec(
             id = "research",

@@ -1,9 +1,10 @@
-root = Stack([hdr, tagsRow, carousel, pickDetail, actions])
-hdr = Header("Trending Anime Discovery", "Curated offline sample • Live Jikan v4 arrives in P1", "MEDIA")
+root = Stack([hdr, tagsRow, caveatText, carousel, pickDetail, actions])
+hdr = Header("Popular Anime Picks", "Offline sample • Live current-year rankings cannot be fetched here", "MEDIA")
 tagsRow = Row([t1, t2, t3])
-t1 = Chip("Action & Fantasy", "accent")
-t2 = Chip("Top Rated", "success")
+t1 = Chip("Not Live 2026 Data", "warning")
+t2 = Chip("Model Sample", "accent")
 t3 = Chip("Swipe Posters", "neutral")
+caveatText = Text("This offline sample cannot query live seasonal anime charts. Connect a live model or verify current-year airings independently.", "muted")
 
 carousel = PosterCarousel([p1, p2, p3, p4])
 p1 = PosterItem("52991", "Frieren: Beyond Journey's End", "28 eps • Madhouse", "9.31", null, "After a ten-year quest to defeat the Demon King, elven mage Frieren embarks on a quiet journey to understand humanity and fleeting memories.")
@@ -14,5 +15,5 @@ p4 = PosterItem("52299", "Solo Leveling", "12 eps • A-1 Pictures", "8.29", nul
 pickDetail = DetailSheet("Why swipeable cards over chat text?", "BurnOS Media Pattern", "HorizontalPager keeps posters, scores, and tap-to-inspect synopses native and fast without dumping long walls of markdown.", "UX NOTE")
 
 actions = Row([saveBtn, filterBtn])
-saveBtn = Button("Save List", @Save("Trending Anime"), "primary")
-filterBtn = Button("More sci-fi picks", @ToAssistant("Show 4 acclaimed sci-fi anime series with scores"), "secondary")
+saveBtn = Button("Save List", @Save("Popular Anime Picks"), "primary")
+filterBtn = Button("More sci-fi picks", @ToAssistant("Show 4 acclaimed sci-fi anime series and note that live rankings are unavailable"), "secondary")

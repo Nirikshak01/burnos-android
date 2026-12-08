@@ -170,8 +170,17 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel(), Min
 
     fun stopStreaming() {
         streamJob?.cancel()
-        _uiState.update { it.copy(isStreaming = false) }
-        persistActiveSession()
+        val hasContent = _uiState.value.openUiSource.isNotBlank()
+        _uiState.update {
+            it.copy(
+                isStreaming = false,
+                activeSessionId = if (hasContent) it.activeSessionId else null,
+                statusNotice = if (hasContent) "Generation stopped." else "Cancelled.",
+            )
+        }
+        if (hasContent) {
+            persistActiveSession()
+        }
     }
 
     fun launchShowcase(spec: ShowcaseSpec) {

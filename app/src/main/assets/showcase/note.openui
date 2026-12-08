@@ -1,0 +1,14 @@
+root = Stack([hdr, tagsRow, noteCard, checklistCard, actions])
+hdr = Header("Sprint Architecture Note", "Editable local note + follow-up tasks", "NOTES")
+tagsRow = Row([c1, c2])
+c1 = Chip("Editable", "accent")
+c2 = Chip("Saved in Room", "success")
+
+noteCard = NoteCard("sprint_arch_note", "BurnOS Phase B Checklist", "Focus on clean vertical rhythm, single readable column, translucent glass cards, and strict separation between narrative text and interactive blocks.", "ARCHITECTURE", true)
+checklistCard = Checklist("note_followup_tasks", "Next Actions", [n1, n2], true)
+n1 = ChecklistItem("n1", "Verify Roborazzi light and dark renders", false)
+n2 = ChecklistItem("n2", "Tag v0.3.0 release after CI passes", false)
+
+actions = Row([saveBtn, refineBtn])
+saveBtn = Button("Save Note", @Save("Sprint Architecture Note"), "primary")
+refineBtn = Button("Summarize bullets", @ToAssistant("Turn this note into 3 crisp bullet takeaways"), "secondary")
