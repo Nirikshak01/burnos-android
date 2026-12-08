@@ -52,15 +52,17 @@ jobs:
           test -f app/src/main/assets/openui-prompt-cloud.txt
 
       - name: Run unit tests & capture JVM screenshots
-        run: gradle testDebugUnitTest -Droborazzi.test.record=true --no-daemon
+        run: |
+          gradle recordRoborazziDebug --no-daemon
+          find app/build/outputs/roborazzi -maxdepth 3 -type f || true
 
       - name: Upload JVM screenshot renders
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: burnos-screenshots
-          path: app/build/outputs/roborazzi/*.png
-          if-no-files-found: warn
+          path: app/build/outputs/roborazzi/**/*.png
+          if-no-files-found: error
 
       - name: Prepare release signing keystore
         id: keystore

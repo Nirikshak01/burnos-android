@@ -14,6 +14,10 @@ openui {
     specFile = rootProject.file("app/src/main/assets/openui-spec.json")
 }
 
+roborazzi {
+    outputDir.set(layout.buildDirectory.dir("outputs/roborazzi"))
+}
+
 android {
     namespace = "com.burnos.app"
     compileSdk {
