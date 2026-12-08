@@ -117,7 +117,7 @@ class OfficialOpenUiRenderer : UiRenderer {
                             Surface(
                                 color = p.surfaceVariant,
                                 shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, p.border.copy(alpha = 0.5f)),
+                                border = BorderStroke(1.dp, p.border),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Column(

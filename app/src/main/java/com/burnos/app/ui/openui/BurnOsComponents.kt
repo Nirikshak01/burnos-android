@@ -14,9 +14,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,7 +30,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -49,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
@@ -119,10 +119,10 @@ data class StartTimer(val durationSeconds: Long, val label: String)
 @OpenUIAction
 data class ToggleState(val key: String, val value: Boolean)
 
-// ---- Editorial Container Helpers ----
+// ---- Minimal Neutral Surface & Progress Helpers ----
 
 @Composable
-internal fun EditorialSurface(
+internal fun MinimalCardSurface(
     modifier: Modifier = Modifier,
     accent: Boolean = false,
     content: @Composable () -> Unit,
@@ -130,23 +130,44 @@ internal fun EditorialSurface(
     val p = LocalBurnOsPalette.current
     val shape = RoundedCornerShape(16.dp)
     val bg = if (accent) p.surfaceVariant else p.surface
-    Box(modifier = modifier.fillMaxWidth()) {
-        if (p.hardShadowOffset > 0.dp) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .offset(x = p.hardShadowOffset, y = p.hardShadowOffset)
-                    .background(p.border, shape),
-            )
-        }
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = bg,
-            shape = shape,
-            border = BorderStroke(p.borderWidth, p.border),
-        ) {
-            content()
-        }
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(
+                elevation = if (p.isDark) 0.dp else 2.dp,
+                shape = shape,
+                ambientColor = p.softShadowColor,
+                spotColor = p.softShadowColor,
+            ),
+        color = bg,
+        shape = shape,
+        border = BorderStroke(p.borderWidth, p.border),
+    ) {
+        content()
+    }
+}
+
+@Composable
+internal fun MinimalProgressTrack(
+    progress: Float,
+    modifier: Modifier = Modifier,
+) {
+    val p = LocalBurnOsPalette.current
+    val clamped = progress.coerceIn(0f, 1f)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(p.surfaceVariant),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(clamped)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(999.dp))
+                .background(p.primaryAction),
+        )
     }
 }
 
@@ -185,7 +206,7 @@ fun AppRow(
     }
 }
 
-/** Tactile editorial card container with optional title and accent background. */
+/** Clean card container with optional title and subtle tinted variant. */
 @OpenUIComponent
 @Composable
 fun Card(
@@ -195,17 +216,17 @@ fun Card(
     modifier: Modifier = Modifier,
 ) {
     val p = LocalBurnOsPalette.current
-    EditorialSurface(modifier = modifier, accent = accent) {
+    MinimalCardSurface(modifier = modifier, accent = accent) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (!title.isNullOrBlank()) {
                 Text(
                     text = title,
                     color = p.ink,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
                 )
             }
             children.forEach { it.Content() }
@@ -213,7 +234,7 @@ fun Card(
     }
 }
 
-/** Top header block for a mini-app or major section. badge is a short uppercase pill like "OFFLINE" or "LIVE". */
+/** Top header block for a mini-app or major section. badge is a short uppercase pill like "OFFLINE" or "TRAVEL". */
 @OpenUIComponent
 @Composable
 fun Header(
@@ -230,25 +251,23 @@ fun Header(
         if (!badge.isNullOrBlank()) {
             Box(
                 modifier = Modifier
-                    .background(p.accent.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
-                    .border(1.dp, p.accent, RoundedCornerShape(999.dp))
+                    .background(p.surfaceVariant, RoundedCornerShape(999.dp))
+                    .border(1.dp, p.border, RoundedCornerShape(999.dp))
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             ) {
                 Text(
                     text = badge.uppercase(Locale.US),
-                    color = p.accent,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp,
+                    color = p.mutedInk,
+                    style = MaterialTheme.typography.labelSmall,
+                    letterSpacing = 0.7.sp,
                 )
             }
         }
         Text(
             text = title,
             color = p.ink,
-            fontSize = 24.sp,
-            lineHeight = 30.sp,
-            fontWeight = FontWeight.ExtraBold,
+            style = MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.Medium,
         )
         if (!subtitle.isNullOrBlank()) {
             Text(
@@ -274,7 +293,7 @@ fun AppText(
         TextTone.code -> Surface(
             modifier = modifier.fillMaxWidth(),
             color = p.codeBackground,
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(12.dp),
         ) {
             Text(
                 text = content,
@@ -289,14 +308,14 @@ fun AppText(
             val color = when (tone) {
                 TextTone.body -> p.ink
                 TextTone.muted -> p.mutedInk
-                TextTone.accent -> p.accent
+                TextTone.accent -> p.primaryAction
                 TextTone.code -> p.codeInk
             }
             Text(
                 text = content,
                 color = color,
                 style = MaterialTheme.typography.bodyMedium,
-                lineHeight = 22.sp,
+                lineHeight = 21.sp,
                 modifier = modifier.fillMaxWidth(),
             )
         }
@@ -316,14 +335,14 @@ fun Chip(
     val trigger = LocalOpenUITrigger.current
     val isStreaming = LocalOpenUIIsStreaming.current
     val (bg, fg, borderCol) = when (tone) {
-        ChipTone.neutral -> Triple(p.surfaceVariant, p.ink, p.border)
-        ChipTone.accent -> Triple(p.accent.copy(alpha = 0.14f), p.accent, p.accent)
-        ChipTone.success -> Triple(p.success.copy(alpha = 0.14f), p.success, p.success)
-        ChipTone.warning -> Triple(p.warning.copy(alpha = 0.14f), p.warning, p.warning)
+        ChipTone.neutral -> Triple(p.surface, p.ink, p.border)
+        ChipTone.accent -> Triple(p.surfaceVariant, p.ink, p.border)
+        ChipTone.success -> Triple(p.success.copy(alpha = 0.09f), p.success, p.success.copy(alpha = 0.3f))
+        ChipTone.warning -> Triple(p.warning.copy(alpha = 0.09f), p.warning, p.warning.copy(alpha = 0.3f))
     }
     Surface(
         modifier = modifier
-            .defaultMinSize(minHeight = 36.dp)
+            .defaultMinSize(minHeight = 34.dp)
             .clip(RoundedCornerShape(999.dp))
             .then(
                 if (action != null && !isStreaming) {
@@ -343,8 +362,7 @@ fun Chip(
             Text(
                 text = label,
                 color = fg,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -365,7 +383,7 @@ fun AppButton(
     val p = LocalBurnOsPalette.current
     val trigger = LocalOpenUITrigger.current
     val isStreaming = LocalOpenUIIsStreaming.current
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(999.dp)
     val clickHandler = { trigger(label, action, validateForm = false) }
 
     when (style) {
@@ -374,31 +392,34 @@ fun AppButton(
             enabled = !isStreaming,
             shape = shape,
             colors = ButtonDefaults.buttonColors(
-                containerColor = p.accent,
-                contentColor = p.onAccent,
+                containerColor = p.primaryAction,
+                contentColor = p.onPrimaryAction,
             ),
-            modifier = modifier.defaultMinSize(minHeight = 48.dp),
+            modifier = modifier.defaultMinSize(minHeight = 46.dp),
         ) {
-            Text(text = label, fontWeight = FontWeight.Bold)
+            Text(text = label, style = MaterialTheme.typography.labelLarge)
         }
         ButtonStyle.secondary -> OutlinedButton(
             onClick = clickHandler,
             enabled = !isStreaming,
             shape = shape,
             border = BorderStroke(p.borderWidth, p.border),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = p.ink),
-            modifier = modifier.defaultMinSize(minHeight = 48.dp),
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = p.surface,
+                contentColor = p.ink,
+            ),
+            modifier = modifier.defaultMinSize(minHeight = 46.dp),
         ) {
-            Text(text = label, fontWeight = FontWeight.SemiBold)
+            Text(text = label, style = MaterialTheme.typography.labelLarge)
         }
         ButtonStyle.ghost -> TextButton(
             onClick = clickHandler,
             enabled = !isStreaming,
             shape = shape,
-            colors = ButtonDefaults.textButtonColors(contentColor = p.accent),
-            modifier = modifier.defaultMinSize(minHeight = 48.dp),
+            colors = ButtonDefaults.textButtonColors(contentColor = p.ink),
+            modifier = modifier.defaultMinSize(minHeight = 46.dp),
         ) {
-            Text(text = label, fontWeight = FontWeight.SemiBold)
+            Text(text = label, style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -426,7 +447,7 @@ fun Checklist(
     var editingItemId by rememberSaveable(id) { mutableStateOf<String?>(null) }
     var editingText by rememberSaveable(id) { mutableStateOf("") }
 
-    EditorialSurface(modifier = modifier) {
+    MinimalCardSurface(modifier = modifier) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -439,15 +460,13 @@ fun Checklist(
                 Text(
                     text = title,
                     color = p.ink,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
                     text = "$doneCount/${currentItems.size}",
-                    color = p.accent,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
+                    color = p.mutedInk,
+                    style = MaterialTheme.typography.labelMedium,
                 )
             }
 
@@ -458,7 +477,7 @@ fun Checklist(
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(p.surfaceVariant.copy(alpha = 0.55f))
+                        .background(p.surfaceVariant.copy(alpha = 0.65f))
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -468,9 +487,9 @@ fun Checklist(
                             bridge.toggleChecklistItem(id, item.id, defaultItems)
                         },
                         colors = CheckboxDefaults.colors(
-                            checkedColor = p.accent,
-                            uncheckedColor = p.ink,
-                            checkmarkColor = p.onAccent,
+                            checkedColor = p.primaryAction,
+                            uncheckedColor = p.mutedInk,
+                            checkmarkColor = p.onPrimaryAction,
                         ),
                     )
                     if (isEditing) {
@@ -490,7 +509,7 @@ fun Checklist(
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         ) {
-                            Text("Save", color = p.accent, fontWeight = FontWeight.Bold)
+                            Text("Save", color = p.ink, style = MaterialTheme.typography.labelLarge)
                         }
                     } else {
                         Text(
@@ -508,7 +527,7 @@ fun Checklist(
                         )
                         TextButton(
                             onClick = { bridge.deleteChecklistItem(id, item.id, defaultItems) },
-                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                            modifier = Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 44.dp),
                         ) {
                             Text("×", color = p.mutedInk, fontSize = 18.sp)
                         }
@@ -537,14 +556,14 @@ fun Checklist(
                                 newTaskText = ""
                             }
                         },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(999.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = p.accent,
-                            contentColor = p.onAccent,
+                            containerColor = p.primaryAction,
+                            contentColor = p.onPrimaryAction,
                         ),
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     ) {
-                        Text("Add", fontWeight = FontWeight.Bold)
+                        Text("Add", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -580,7 +599,7 @@ fun NoteCard(
         }
     }
 
-    EditorialSurface(modifier = modifier) {
+    MinimalCardSurface(modifier = modifier) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -599,9 +618,8 @@ fun NoteCard(
                     ) {
                         Text(
                             text = tag,
-                            color = p.ink,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
+                            color = p.mutedInk,
+                            style = MaterialTheme.typography.labelSmall,
                         )
                     }
                 } else {
@@ -619,12 +637,12 @@ fun NoteCard(
                             }
                             isEditing = !isEditing
                         },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = 44.dp),
                     ) {
                         Text(
                             text = if (isEditing) "Save Note" else "Edit",
-                            color = p.accent,
-                            fontWeight = FontWeight.Bold,
+                            color = p.ink,
+                            style = MaterialTheme.typography.labelLarge,
                         )
                     }
                 }
@@ -649,14 +667,13 @@ fun NoteCard(
                 Text(
                     text = displayTitle,
                     color = p.ink,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
                     text = displayBody,
-                    color = p.ink.copy(alpha = 0.88f),
+                    color = p.mutedInk,
                     style = MaterialTheme.typography.bodyMedium,
-                    lineHeight = 22.sp,
+                    lineHeight = 21.sp,
                 )
             }
         }
@@ -699,7 +716,7 @@ fun Timer(
         String.format(Locale.US, "%02d:%02d", minutes, seconds)
     }
 
-    EditorialSurface(modifier = modifier, accent = true) {
+    MinimalCardSurface(modifier = modifier) {
         Column(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -712,8 +729,7 @@ fun Timer(
                 Text(
                     text = label,
                     color = p.ink,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
                 val badgeText = when (status) {
@@ -724,9 +740,8 @@ fun Timer(
                 }
                 Text(
                     text = badgeText,
-                    color = if (status == TimerRunStatus.RUNNING) p.accent else p.mutedInk,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
+                    color = if (status == TimerRunStatus.RUNNING) p.success else p.mutedInk,
+                    style = MaterialTheme.typography.labelSmall,
                 )
             }
 
@@ -734,28 +749,20 @@ fun Timer(
                 text = formatted,
                 color = p.ink,
                 fontSize = 44.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
                 modifier = Modifier.semantics {
                     contentDescription = "Focus timer remaining $formatted"
                 },
             )
 
-            LinearProgressIndicator(
-                progress = { progress },
-                color = p.accent,
-                trackColor = p.border.copy(alpha = 0.18f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(999.dp)),
-            )
+            MinimalProgressTrack(progress = progress)
 
             if (!snapshot.notificationPermissionGranted) {
                 Surface(
-                    color = p.warning.copy(alpha = 0.14f),
+                    color = p.surfaceVariant,
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, p.warning),
+                    border = BorderStroke(1.dp, p.border),
                 ) {
                     Row(
                         modifier = Modifier
@@ -765,16 +772,16 @@ fun Timer(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Notifications disabled — timer alarm won't alert when backgrounded.",
-                            color = p.ink,
-                            fontSize = 12.sp,
+                            text = "Enable notifications for background timer alerts.",
+                            color = p.mutedInk,
+                            style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(
                             onClick = { timerBridge.requestNotificationPermission() },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            modifier = Modifier.defaultMinSize(minHeight = 44.dp),
                         ) {
-                            Text("Enable", color = p.accent, fontWeight = FontWeight.Bold)
+                            Text("Enable", color = p.ink, style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -784,7 +791,7 @@ fun Timer(
                 Text(
                     text = "Exact alarm permission not granted; using battery-safe fallback alarm.",
                     color = p.mutedInk,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                 )
             }
 
@@ -800,10 +807,10 @@ fun Timer(
                             timerBridge.startOrResume(id, label, durationSeconds.coerceAtLeast(1L))
                         }
                     },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(999.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = p.accent,
-                        contentColor = p.onAccent,
+                        containerColor = p.primaryAction,
+                        contentColor = p.onPrimaryAction,
                     ),
                     modifier = Modifier
                         .weight(1f)
@@ -816,25 +823,25 @@ fun Timer(
                             TimerRunStatus.FINISHED -> "Restart"
                             TimerRunStatus.IDLE -> "Start"
                         },
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelLarge,
                     )
                 }
 
                 OutlinedButton(
                     onClick = { timerBridge.reset(id, label, durationSeconds.coerceAtLeast(1L)) },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(999.dp),
                     border = BorderStroke(p.borderWidth, p.border),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = p.ink),
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 ) {
-                    Text("Reset", fontWeight = FontWeight.SemiBold)
+                    Text("Reset", style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
     }
 }
 
-// ---- Showcase & P1 Components (usable in Showcase + Live generation) ----
+// ---- Showcase & Discovery Components ----
 
 /** Horizontal swipeable carousel of media posters with tap-to-inspect bottom sheet details. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -860,7 +867,7 @@ fun PosterCarousel(
             modifier = Modifier.fillMaxWidth(),
         ) { page ->
             val item = items[page]
-            EditorialSurface(
+            MinimalCardSurface(
                 modifier = Modifier.clickable { inspectedItem = item },
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -871,7 +878,7 @@ fun PosterCarousel(
                             .clip(RoundedCornerShape(12.dp))
                             .background(
                                 Brush.linearGradient(
-                                    colors = listOf(p.accent.copy(alpha = 0.85f), p.codeBackground),
+                                    colors = listOf(Color(0xFF27272A), Color(0xFF111111)),
                                 )
                             )
                             .padding(14.dp),
@@ -882,21 +889,19 @@ fun PosterCarousel(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                                    .background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
                                     .padding(horizontal = 10.dp, vertical = 3.dp),
                             ) {
                                 Text(
                                     text = "★ ${item.score}",
                                     color = Color.White,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.labelSmall,
                                 )
                             }
                             Text(
                                 text = item.title,
                                 color = Color.White,
-                                fontSize = 19.sp,
-                                fontWeight = FontWeight.ExtraBold,
+                                style = MaterialTheme.typography.titleLarge,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -904,9 +909,8 @@ fun PosterCarousel(
                     }
                     Text(
                         text = item.subtitle,
-                        color = p.accent,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
+                        color = p.mutedInk,
+                        style = MaterialTheme.typography.labelMedium,
                     )
                     Text(
                         text = item.synopsis,
@@ -918,8 +922,7 @@ fun PosterCarousel(
                     Text(
                         text = "Tap for synopsis & details →",
                         color = p.ink,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelMedium,
                     )
                 }
             }
@@ -935,9 +938,9 @@ fun PosterCarousel(
                 Box(
                     modifier = Modifier
                         .padding(horizontal = 3.dp)
-                        .size(if (selected) 10.dp else 6.dp)
+                        .size(if (selected) 8.dp else 6.dp)
                         .clip(CircleShape)
-                        .background(if (selected) p.accent else p.mutedInk.copy(alpha = 0.35f)),
+                        .background(if (selected) p.primaryAction else p.border),
                 )
             }
         }
@@ -957,16 +960,15 @@ fun PosterCarousel(
                 Text(
                     text = item.title,
                     color = p.ink,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Medium,
                 )
                 Text(
                     text = "${item.subtitle} • ★ ${item.score}",
-                    color = p.accent,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
+                    color = p.mutedInk,
+                    style = MaterialTheme.typography.labelLarge,
                 )
-                HorizontalDivider(color = p.border.copy(alpha = 0.25f))
+                HorizontalDivider(color = p.border)
                 Text(
                     text = item.synopsis,
                     color = p.ink,
@@ -992,7 +994,7 @@ fun DetailSheet(
     val p = LocalBurnOsPalette.current
     var expanded by rememberSaveable(title) { mutableStateOf(false) }
 
-    EditorialSurface(modifier = modifier) {
+    MinimalCardSurface(modifier = modifier) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1009,30 +1011,27 @@ fun DetailSheet(
                     if (!tag.isNullOrBlank()) {
                         Text(
                             text = tag.uppercase(Locale.US),
-                            color = p.accent,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
+                            color = p.mutedInk,
+                            style = MaterialTheme.typography.labelSmall,
                         )
                     }
                     Text(
                         text = title,
                         color = p.ink,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium,
                     )
                     if (!subtitle.isNullOrBlank()) {
                         Text(
                             text = subtitle,
                             color = p.mutedInk,
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.bodySmall,
                         )
                     }
                 }
                 Text(
                     text = if (expanded) "Hide" else "Read",
-                    color = p.accent,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
+                    color = p.ink,
+                    style = MaterialTheme.typography.labelMedium,
                 )
             }
             AnimatedVisibility(visible = expanded) {
@@ -1048,7 +1047,7 @@ fun DetailSheet(
     }
 }
 
-/** Category budget allocation progress bar. amount and totalBudget must be in the same currency unit. */
+/** Category budget allocation progress bar. Stacked cleanly so labels and amounts never collide. */
 @OpenUIComponent
 @Composable
 fun BudgetBar(
@@ -1065,34 +1064,33 @@ fun BudgetBar(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        Text(
+            text = category,
+            color = p.ink,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = category,
-                color = p.ink,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
+                text = "$currency${amount.toLong()} / $currency${safeTotal.toLong()}",
+                color = p.mutedInk,
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
             )
             Text(
-                text = "$currency${amount.toLong()} / $currency${safeTotal.toLong()} ($pct%)",
-                color = p.mutedInk,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 13.sp,
+                text = "$pct%",
+                color = p.ink,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
             )
         }
-        LinearProgressIndicator(
-            progress = { fraction },
-            color = p.accent,
-            trackColor = p.surfaceVariant,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(8.dp)
-                .clip(RoundedCornerShape(999.dp)),
-        )
+        MinimalProgressTrack(progress = fraction)
     }
 }
 
@@ -1107,27 +1105,25 @@ fun WeatherChip(
 ) {
     val p = LocalBurnOsPalette.current
     Surface(
-        modifier = modifier.defaultMinSize(minHeight = 40.dp),
-        color = p.surfaceVariant,
+        modifier = modifier.defaultMinSize(minHeight = 36.dp),
+        color = p.surface,
         shape = RoundedCornerShape(999.dp),
         border = BorderStroke(1.dp, p.border),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = "${tempC.toInt()}°C",
-                color = p.accent,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 14.sp,
+                color = p.ink,
+                style = MaterialTheme.typography.labelLarge,
             )
             Text(
                 text = "$location • $condition",
-                color = p.ink,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
+                color = p.mutedInk,
+                style = MaterialTheme.typography.bodySmall,
             )
         }
     }
@@ -1148,7 +1144,7 @@ fun HotelCard(
     val p = LocalBurnOsPalette.current
     val safeOpenUrl = LocalSafeUrlOpener.current
 
-    EditorialSurface(modifier = modifier) {
+    MinimalCardSurface(modifier = modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1163,20 +1159,18 @@ fun HotelCard(
                 Text(
                     text = name,
                     color = p.ink,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
                     text = neighborhood + (rating?.let { " • ★ $it" } ?: ""),
                     color = p.mutedInk,
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodySmall,
                 )
                 if (!url.isNullOrBlank() && url.startsWith("https://")) {
                     Text(
                         text = "View listing ↗",
-                        color = p.accent,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
+                        color = p.ink,
+                        style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 32.dp)
                             .clickable { safeOpenUrl(url) }
@@ -1188,15 +1182,13 @@ fun HotelCard(
                 Text(
                     text = pricePerNight,
                     color = p.ink,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 15.sp,
+                    style = MaterialTheme.typography.titleMedium,
                 )
                 if (isEstimate) {
                     Text(
                         text = "Estimate",
                         color = p.warning,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelSmall,
                     )
                 }
             }
@@ -1255,16 +1247,19 @@ fun Tabs(
                             .weight(1f)
                             .defaultMinSize(minHeight = 40.dp)
                             .clip(RoundedCornerShape(9.dp))
-                            .background(if (selected) p.accent else Color.Transparent)
+                            .background(if (selected) p.surface else Color.Transparent)
+                            .then(
+                                if (selected) Modifier.border(1.dp, p.border, RoundedCornerShape(9.dp))
+                                else Modifier
+                            )
                             .clickable { selectedIndex = index }
                             .padding(horizontal = 8.dp, vertical = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = tab.title,
-                            color = if (selected) p.onAccent else p.ink,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
+                            color = if (selected) p.ink else p.mutedInk,
+                            style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1288,7 +1283,7 @@ fun Steps(
     val p = LocalBurnOsPalette.current
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items.forEachIndexed { index, step ->
             Row(
@@ -1298,16 +1293,15 @@ fun Steps(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(26.dp)
                         .clip(CircleShape)
-                        .background(p.accent),
+                        .background(p.primaryAction),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = "${index + 1}",
-                        color = p.onAccent,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
+                        color = p.onPrimaryAction,
+                        style = MaterialTheme.typography.labelMedium,
                     )
                 }
                 Column(
@@ -1317,8 +1311,7 @@ fun Steps(
                     Text(
                         text = step.title,
                         color = p.ink,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
+                        style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
                         text = step.detail,
@@ -1345,38 +1338,36 @@ fun Quiz(
     var pickedIndex by rememberSaveable(question) { mutableIntStateOf(-1) }
     val answered = pickedIndex >= 0
 
-    EditorialSurface(modifier = modifier) {
+    MinimalCardSurface(modifier = modifier) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
                 text = "QUICK CHECK",
-                color = p.accent,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
+                color = p.mutedInk,
+                style = MaterialTheme.typography.labelSmall,
                 letterSpacing = 0.8.sp,
             )
             Text(
                 text = question,
                 color = p.ink,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium,
             )
             options.forEachIndexed { idx, opt ->
                 val isPicked = pickedIndex == idx
                 val isCorrect = idx == correctIndex
                 val bg = when {
                     !answered -> p.surfaceVariant
-                    isCorrect -> p.success.copy(alpha = 0.16f)
-                    isPicked -> p.error.copy(alpha = 0.16f)
+                    isCorrect -> p.success.copy(alpha = 0.12f)
+                    isPicked -> p.error.copy(alpha = 0.12f)
                     else -> p.surfaceVariant
                 }
                 val borderCol = when {
                     !answered -> p.border
                     isCorrect -> p.success
                     isPicked -> p.error
-                    else -> p.border.copy(alpha = 0.35f)
+                    else -> p.border
                 }
                 Surface(
                     modifier = Modifier
@@ -1386,7 +1377,7 @@ fun Quiz(
                         .clickable { pickedIndex = idx },
                     color = bg,
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.25.dp, borderCol),
+                    border = BorderStroke(1.dp, borderCol),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
@@ -1400,9 +1391,9 @@ fun Quiz(
                             modifier = Modifier.weight(1f),
                         )
                         if (answered && isCorrect) {
-                            Text("✓", color = p.success, fontWeight = FontWeight.ExtraBold)
+                            Text("✓", color = p.success, style = MaterialTheme.typography.labelLarge)
                         } else if (answered && isPicked) {
-                            Text("✕", color = p.error, fontWeight = FontWeight.ExtraBold)
+                            Text("✕", color = p.error, style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
