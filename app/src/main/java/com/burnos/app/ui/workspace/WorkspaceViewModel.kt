@@ -25,7 +25,18 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+enum class DrawerDestination(val label: String) {
+    HOME("New chat"),
+    PROJECTS("Projects"),
+    CRON("Cron"),
+    NOTES("Notes"),
+    TODO("To-do"),
+    SCHEDULE("Schedule"),
+    SETTINGS("Settings"),
+}
+
 data class WorkspaceUiState(
+    val destination: DrawerDestination = DrawerDestination.HOME,
     val activeSessionId: String? = null,
     val title: String = "BurnOS",
     val activePrompt: String = "",
@@ -81,11 +92,17 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel(), Min
                 val entity = container.sessionRepository.getById(savedId)
                 if (entity != null) {
                     applyLoadedSession(entity)
-                    return@launch
                 }
             }
         }
         refreshStorageStats()
+    }
+
+    fun navigateTo(destination: DrawerDestination) {
+        if (destination == DrawerDestination.SETTINGS) {
+            refreshStorageStats()
+        }
+        _uiState.update { it.copy(destination = destination) }
     }
 
     fun updatePromptInput(text: String) {
@@ -103,10 +120,17 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel(), Min
         }
     }
 
+    fun setProfileName(name: String) {
+        viewModelScope.launch {
+            container.settingsRepository.setProfileName(name)
+        }
+    }
+
     fun newWorkspace() {
         streamJob?.cancel()
         _uiState.update {
             it.copy(
+                destination = DrawerDestination.HOME,
                 activeSessionId = null,
                 title = "BurnOS",
                 activePrompt = "",
@@ -134,7 +158,8 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel(), Min
             _uiState.update { it.copy(promptInput = "") }
         }
         lastSubmittedPrompt = raw
-        launchLiveStream(prompt = raw, previousSource = _uiState.value.openUiSource.takeIf { it.isNotBlank() && !_uiState.value.isOfflineDemo })
+        val previous = _uiState.value.openUiSource.takeIf { it.isNotBlank() && !_uiState.value.isOfflineDemo }
+        launchLiveStream(prompt = raw, previousSource = previous)
     }
 
     fun retryLastPrompt() {
@@ -151,30 +176,35 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel(), Min
 
     fun launchShowcase(spec: ShowcaseSpec) {
         streamJob?.cancel()
-        val sessionId = "showcase_${spec.id}_${UUID.randomUUID().toString().take(8)}"
-        _uiState.update {
-            it.copy(
-                activeSessionId = sessionId,
-                title = spec.title,
-                activePrompt = spec.prompt,
-                openUiSource = "",
-                openUiStateJson = null,
-                userState = MiniAppUserState(),
-                isSaved = false,
-                isOfflineDemo = true,
-                isStreaming = true,
-                errorBanner = null,
-                missingKeyBanner = false,
-                statusNotice = null,
-            )
-        }
+        // Deterministic ID prevents duplicate history entries when reopening a demo.
+        val sessionId = "showcase_${spec.id}"
         streamJob = viewModelScope.launch {
+            val existing = container.sessionRepository.getById(sessionId)
+            val restoredUserState = UserStateCodec.decode(existing?.userStateJson)
+            _uiState.update {
+                it.copy(
+                    destination = DrawerDestination.HOME,
+                    activeSessionId = sessionId,
+                    title = existing?.title ?: spec.title,
+                    activePrompt = spec.prompt,
+                    openUiSource = "",
+                    openUiStateJson = existing?.openUiStateJson,
+                    userState = restoredUserState,
+                    isSaved = existing?.isSaved ?: false,
+                    isOfflineDemo = true,
+                    isStreaming = true,
+                    showRaw = false,
+                    errorBanner = null,
+                    missingKeyBanner = false,
+                    statusNotice = null,
+                )
+            }
             container.settingsRepository.setActiveSessionId(sessionId)
             container.showcaseRepository.streamSimulated(spec).collect { partial ->
                 _uiState.update { it.copy(openUiSource = partial) }
             }
             _uiState.update { it.copy(isStreaming = false) }
-            persistActiveSession(providerLabel = "Offline demo")
+            persistActiveSessionNow(providerLabel = "Offline demo")
         }
     }
 
@@ -186,13 +216,24 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel(), Min
         }
     }
 
+    fun renameSession(id: String, newTitle: String) {
+        val cleaned = newTitle.trim()
+        if (cleaned.isEmpty()) return
+        if (_uiState.value.activeSessionId == id) {
+            _uiState.update { it.copy(title = cleaned) }
+        }
+        viewModelScope.launch {
+            container.sessionRepository.renameSession(id, cleaned)
+        }
+    }
+
     fun toggleSavedCurrent() {
         val id = _uiState.value.activeSessionId ?: return
         val next = !_uiState.value.isSaved
         _uiState.update {
             it.copy(
                 isSaved = next,
-                statusNotice = if (next) "Saved mini-app pinned to drawer." else "Removed from Saved.",
+                statusNotice = if (next) "Saved mini-app." else "Removed from saved.",
             )
         }
         viewModelScope.launch {
@@ -259,6 +300,10 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel(), Min
         _uiState.update { it.copy(pendingOpenUrl = null) }
     }
 
+    fun showNotice(message: String) {
+        _uiState.update { it.copy(statusNotice = message) }
+    }
+
     fun clearStatusNotice() {
         _uiState.update { it.copy(statusNotice = null) }
     }
@@ -271,7 +316,7 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel(), Min
         }
     }
 
-    // ---- MiniAppInteractionBridge (Notes & Checklists persisted directly to Room) ----
+    // ---- MiniAppInteractionBridge ----
 
     override fun toggleChecklistItem(
         checklistId: String,
@@ -416,13 +461,11 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel(), Min
             _uiState.update {
                 it.copy(
                     storageStats = stats,
-                    statusNotice = "Cleared HTTP cache and unsaved history. Saved mini-apps kept.",
+                    statusNotice = "Cleared cache and unsaved history.",
                 )
             }
         }
     }
-
-    // ---- Internal Helpers ----
 
     private fun launchLiveStream(prompt: String, previousSource: String?) {
         streamJob?.cancel()
@@ -432,7 +475,8 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel(), Min
             if (apiKey.isBlank()) {
                 _uiState.update {
                     it.copy(
-                        errorBanner = "No API key configured for ${settings.providerType.label}. Add your key in Settings or try an Offline Showcase demo.",
+                        destination = DrawerDestination.HOME,
+                        errorBanner = "Add your ${settings.providerType.label} API key in Settings to run live prompts.",
                         missingKeyBanner = true,
                         isStreaming = false,
                     )
@@ -450,6 +494,7 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel(), Min
 
             _uiState.update {
                 it.copy(
+                    destination = DrawerDestination.HOME,
                     activeSessionId = sessionId,
                     title = title,
                     activePrompt = prompt,
@@ -504,6 +549,7 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel(), Min
     private fun applyLoadedSession(entity: MiniAppSessionEntity) {
         _uiState.update {
             it.copy(
+                destination = DrawerDestination.HOME,
                 activeSessionId = entity.id,
                 title = entity.title,
                 activePrompt = entity.prompt,

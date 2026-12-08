@@ -4,18 +4,21 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -23,17 +26,26 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,25 +72,38 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.burnos.app.R
+import com.burnos.app.data.db.HistoryGrouper
+import com.burnos.app.data.db.MiniAppSessionEntity
+import com.burnos.app.data.prefs.ProviderType
 import com.burnos.app.data.showcase.ShowcaseSpec
-import com.burnos.app.ui.openui.EditorialSurface
-import com.burnos.app.ui.settings.SettingsBottomSheet
+import com.burnos.app.ui.openui.MiniAppInteractionBridge
+import com.burnos.app.ui.openui.NoOpMiniAppInteractionBridge
+import com.burnos.app.ui.openui.NoOpTimerBridge
+import com.burnos.app.ui.openui.TimerBridge
+import com.burnos.app.ui.renderer.UiAction
+import com.burnos.app.ui.renderer.UiRenderer
+import com.burnos.app.ui.settings.SettingsScreen
 import com.burnos.app.ui.theme.LocalBurnOsPalette
 import kotlinx.coroutines.launch
 
 @Composable
 fun WorkspaceScreen(
     vm: WorkspaceViewModel,
+    onVoiceInputClick: () -> Unit,
     onOpenExternalUrl: (String) -> Unit,
 ) {
     val state by vm.uiState.collectAsState()
@@ -87,7 +112,7 @@ fun WorkspaceScreen(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    var showSettings by remember { mutableStateOf(false) }
+    var renameTarget by remember { mutableStateOf<MiniAppSessionEntity?>(null) }
 
     LaunchedEffect(state.statusNotice) {
         val msg = state.statusNotice
@@ -97,157 +122,127 @@ fun WorkspaceScreen(
         }
     }
 
+    BackHandler(enabled = drawerState.isOpen || state.destination != DrawerDestination.HOME) {
+        when {
+            drawerState.isOpen -> scope.launch { drawerState.close() }
+            state.destination != DrawerDestination.HOME -> vm.navigateTo(DrawerDestination.HOME)
+        }
+    }
+
     ModalNavigationDrawer(
         drawerState = drawerState,
+        gesturesEnabled = state.destination == DrawerDestination.HOME,
         drawerContent = {
-            BurnOsDrawer(
+            BurnOsDrawerSheet(
                 state = state,
-                showcaseDemos = vm.showcaseDemos,
-                onNewWorkspace = {
-                    vm.newWorkspace()
+                onSelectDestination = { dest ->
                     scope.launch { drawerState.close() }
-                },
-                onLaunchShowcase = { spec ->
-                    vm.launchShowcase(spec)
-                    scope.launch { drawerState.close() }
+                    if (dest == DrawerDestination.HOME) {
+                        vm.newWorkspace()
+                    } else {
+                        vm.navigateTo(dest)
+                    }
                 },
                 onOpenSession = { entity ->
                     vm.openSession(entity)
                     scope.launch { drawerState.close() }
                 },
-                onDeleteSession = vm::deleteSession,
+                onLongPressSession = { entity ->
+                    renameTarget = entity
+                },
                 onOpenSettings = {
-                    vm.refreshStorageStats()
                     scope.launch { drawerState.close() }
-                    showSettings = true
+                    vm.navigateTo(DrawerDestination.SETTINGS)
                 },
             )
         },
     ) {
-        Scaffold(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(p.background)
-                .safeDrawingPadding(),
-            containerColor = p.background,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            topBar = {
-                WorkspaceTopBar(
-                    state = state,
-                    onMenuClick = { scope.launch { drawerState.open() } },
-                    onToggleRaw = vm::toggleRawView,
-                    onToggleSave = vm::toggleSavedCurrent,
-                    onOpenSettings = {
-                        vm.refreshStorageStats()
-                        showSettings = true
-                    },
-                )
+        AnimatedContent(
+            targetState = state.destination,
+            transitionSpec = {
+                fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(200))
             },
-            bottomBar = {
-                PromptBottomBar(
-                    input = state.promptInput,
-                    isStreaming = state.isStreaming,
-                    hasActiveApp = state.openUiSource.isNotBlank() && !state.isOfflineDemo,
-                    onInputChange = vm::updatePromptInput,
-                    onSend = { vm.submitPrompt() },
-                    onStop = vm::stopStreaming,
-                )
-            },
-        ) { innerPadding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                if (state.errorBanner != null) {
-                    ErrorBannerCard(
-                        message = state.errorBanner!!,
-                        showSettingsCta = state.missingKeyBanner,
-                        onRetry = vm::retryLastPrompt,
-                        onOpenSettings = {
-                            vm.refreshStorageStats()
-                            showSettings = true
-                        },
-                        onTryDemo = { vm.launchShowcase(vm.showcaseDemos.first()) },
-                    )
-                }
-
-                if (state.openUiSource.isBlank() && !state.isStreaming) {
-                    EmptyWorkspaceView(
+            label = "burnos_destination",
+        ) { dest ->
+            when (dest) {
+                DrawerDestination.HOME -> {
+                    WorkspaceHomeContent(
+                        state = state,
                         showcaseDemos = vm.showcaseDemos,
-                        hasApiKey = state.settings.hasActiveKey,
+                        renderer = vm.renderer,
+                        interactionBridge = vm,
+                        timerBridge = vm.timerController,
+                        snackbarHostState = snackbarHostState,
+                        onMenuClick = { scope.launch { drawerState.open() } },
+                        onNewChatClick = vm::newWorkspace,
+                        onSelectModel = { provider, model ->
+                            vm.setProviderType(provider)
+                            if (provider == ProviderType.OPENUI_GATEWAY) {
+                                vm.updateGatewayModel(model)
+                            } else {
+                                vm.updateCustomProvider(state.settings.customBaseUrl, model)
+                            }
+                        },
+                        onOpenSettings = { vm.navigateTo(DrawerDestination.SETTINGS) },
+                        onToggleRaw = vm::toggleRawView,
+                        onToggleSave = vm::toggleSavedCurrent,
+                        onPromptChange = vm::updatePromptInput,
+                        onSubmitPrompt = { vm.submitPrompt() },
+                        onStopStreaming = vm::stopStreaming,
+                        onRetry = vm::retryLastPrompt,
+                        onVoiceClick = onVoiceInputClick,
                         onLaunchShowcase = vm::launchShowcase,
-                        onRunLivePrompt = { prompt -> vm.submitPrompt(prompt) },
-                        onOpenSettings = {
-                            vm.refreshStorageStats()
-                            showSettings = true
+                        onUiAction = vm::handleUiAction,
+                        onOpenUiStateUpdate = vm::onOpenUiStateChanged,
+                        onCopyRaw = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("OpenUI Lang", state.openUiSource))
+                            vm.showNotice("Copied OpenUI Lang.")
                         },
                     )
-                } else {
-                    if (state.isOfflineDemo) {
-                        Surface(
-                            color = p.accent.copy(alpha = 0.12f),
-                            shape = RoundedCornerShape(999.dp),
-                            border = BorderStroke(1.dp, p.accent),
-                        ) {
-                            Text(
-                                text = "OFFLINE DEMO • Simulated stream through live OpenUI renderer",
-                                color = p.accent,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            )
-                        }
-                    }
-
-                    AnimatedContent(
-                        targetState = state.showRaw,
-                        transitionSpec = { fadeIn() togetherWith fadeOut() },
-                        label = "unburn_toggle",
-                    ) { showRaw ->
-                        if (showRaw) {
-                            RawOpenUiViewer(
-                                source = state.openUiSource,
-                                isStreaming = state.isStreaming,
-                                onCopy = {
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    cm.setPrimaryClip(ClipData.newPlainText("OpenUI Lang", state.openUiSource))
-                                },
-                            )
-                        } else {
-                            vm.renderer.Render(
-                                sessionKey = state.activeSessionId ?: "empty",
-                                program = state.openUiSource,
-                                isStreaming = state.isStreaming,
-                                savedOpenUiStateJson = state.openUiStateJson,
-                                interactionBridge = vm,
-                                timerBridge = vm.timerController,
-                                onAction = vm::handleUiAction,
-                                onOpenUiStateUpdate = vm::onOpenUiStateChanged,
-                            )
-                        }
-                    }
                 }
 
-                Spacer(Modifier.height(12.dp))
+                DrawerDestination.SETTINGS -> {
+                    SettingsScreen(
+                        state = state,
+                        onBack = { vm.navigateTo(DrawerDestination.HOME) },
+                        onUpdateProfileName = vm::setProfileName,
+                        onSelectProvider = vm::setProviderType,
+                        onUpdateGatewayModel = vm::updateGatewayModel,
+                        onUpdateCustomProvider = vm::updateCustomProvider,
+                        onSaveApiKey = vm::saveApiKey,
+                        onRefreshModels = vm::refreshModels,
+                        onToggleDarkMode = vm::toggleDarkMode,
+                        onClearCache = vm::clearCacheKeepSaved,
+                    )
+                }
+
+                DrawerDestination.PROJECTS,
+                DrawerDestination.CRON,
+                DrawerDestination.NOTES,
+                DrawerDestination.TODO,
+                DrawerDestination.SCHEDULE -> {
+                    PartBPreviewScreen(
+                        destination = dest,
+                        onBack = { vm.navigateTo(DrawerDestination.HOME) },
+                    )
+                }
             }
         }
     }
 
-    if (showSettings) {
-        SettingsBottomSheet(
-            state = state,
-            onDismiss = { showSettings = false },
-            onSelectProvider = vm::setProviderType,
-            onUpdateGatewayModel = vm::updateGatewayModel,
-            onUpdateCustomProvider = vm::updateCustomProvider,
-            onSaveApiKey = vm::saveApiKey,
-            onRefreshModels = vm::refreshModels,
-            onToggleDarkMode = vm::toggleDarkMode,
-            onClearCache = vm::clearCacheKeepSaved,
+    renameTarget?.let { target ->
+        HistoryManageDialog(
+            entity = target,
+            onDismiss = { renameTarget = null },
+            onRename = { newTitle ->
+                vm.renameSession(target.id, newTitle)
+                renameTarget = null
+            },
+            onDelete = {
+                vm.deleteSession(target.id)
+                renameTarget = null
+            },
         )
     }
 
@@ -257,7 +252,7 @@ fun WorkspaceScreen(
             onDismissRequest = vm::dismissOpenUrl,
             containerColor = p.surface,
             title = {
-                Text("Open external link?", color = p.ink, fontWeight = FontWeight.Bold)
+                Text("Open external link?", color = p.ink, style = MaterialTheme.typography.titleLarge)
             },
             text = {
                 Text(
@@ -272,9 +267,12 @@ fun WorkspaceScreen(
                         vm.dismissOpenUrl()
                         onOpenExternalUrl(url)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = p.onAccent),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = p.primaryAction,
+                        contentColor = p.onPrimaryAction,
+                    ),
                 ) {
-                    Text("Open HTTPS", fontWeight = FontWeight.Bold)
+                    Text("Open HTTPS", style = MaterialTheme.typography.labelLarge)
                 }
             },
             dismissButton = {
@@ -287,315 +285,872 @@ fun WorkspaceScreen(
 }
 
 @Composable
-private fun WorkspaceTopBar(
+fun WorkspaceHomeContent(
     state: WorkspaceUiState,
-    onMenuClick: () -> Unit,
-    onToggleRaw: () -> Unit,
-    onToggleSave: () -> Unit,
-    onOpenSettings: () -> Unit,
+    showcaseDemos: List<ShowcaseSpec>,
+    renderer: UiRenderer,
+    interactionBridge: MiniAppInteractionBridge = NoOpMiniAppInteractionBridge,
+    timerBridge: TimerBridge = NoOpTimerBridge,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    onMenuClick: () -> Unit = {},
+    onNewChatClick: () -> Unit = {},
+    onSelectModel: (ProviderType, String) -> Unit = { _, _ -> },
+    onOpenSettings: () -> Unit = {},
+    onToggleRaw: () -> Unit = {},
+    onToggleSave: () -> Unit = {},
+    onPromptChange: (String) -> Unit = {},
+    onSubmitPrompt: () -> Unit = {},
+    onStopStreaming: () -> Unit = {},
+    onRetry: () -> Unit = {},
+    onVoiceClick: () -> Unit = {},
+    onLaunchShowcase: (ShowcaseSpec) -> Unit = {},
+    onUiAction: (UiAction) -> Unit = {},
+    onOpenUiStateUpdate: (String) -> Unit = {},
+    onCopyRaw: () -> Unit = {},
 ) {
     val p = LocalBurnOsPalette.current
-    Surface(
-        color = p.background,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column {
-            Row(
+    val hasActiveApp = state.openUiSource.isNotBlank() || state.isStreaming
+
+    Scaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(p.background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding(),
+        containerColor = p.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            WorkspaceTopBar(
+                state = state,
+                hasActiveApp = hasActiveApp,
+                onMenuClick = onMenuClick,
+                onNewChatClick = onNewChatClick,
+                onSelectModel = onSelectModel,
+                onOpenSettings = onOpenSettings,
+                onToggleRaw = onToggleRaw,
+                onToggleSave = onToggleSave,
+            )
+        },
+        bottomBar = {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    .background(p.background)
+                    .padding(bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                IconButton(
-                    onClick = onMenuClick,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .semantics { contentDescription = "Open navigation drawer" },
+                if (!hasActiveApp) {
+                    SuggestionChipsRow(
+                        demos = showcaseDemos,
+                        onSelectDemo = onLaunchShowcase,
+                    )
+                }
+                PillPromptInput(
+                    input = state.promptInput,
+                    isStreaming = state.isStreaming,
+                    hasActiveLiveApp = hasActiveApp && !state.isOfflineDemo,
+                    onInputChange = onPromptChange,
+                    onSend = onSubmitPrompt,
+                    onStop = onStopStreaming,
+                    onVoiceClick = onVoiceClick,
+                )
+            }
+        },
+    ) { innerPadding ->
+        if (!hasActiveApp && state.errorBanner == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(horizontal = 24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_menu),
-                        contentDescription = null,
-                        tint = p.ink,
-                    )
-                }
-
-                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = state.title,
+                        text = "Good to see you",
                         color = p.ink,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 16.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.headlineLarge,
+                        textAlign = TextAlign.Center,
                     )
                     Text(
-                        text = if (state.isStreaming) "Streaming OpenUI Lang…"
-                        else if (state.openUiSource.isNotBlank()) state.settings.providerType.label
-                        else "Generative-UI Workspace",
-                        color = if (state.isStreaming) p.accent else p.mutedInk,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        text = "What's on your mind today?",
+                        color = p.mutedInk,
+                        style = MaterialTheme.typography.headlineMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (state.errorBanner != null) {
+                    ErrorBannerCard(
+                        message = state.errorBanner,
+                        showSettingsCta = state.missingKeyBanner,
+                        onRetry = onRetry,
+                        onOpenSettings = onOpenSettings,
+                        onTryDemo = {
+                            showcaseDemos.firstOrNull()?.let(onLaunchShowcase)
+                        },
                     )
                 }
 
-                if (state.openUiSource.isNotBlank() || state.isStreaming) {
-                    Surface(
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 40.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .clickable(onClick = onToggleRaw)
-                            .semantics { contentDescription = "Toggle raw OpenUI code" },
-                        color = if (state.showRaw) p.accent else p.surfaceVariant,
-                        shape = RoundedCornerShape(999.dp),
-                        border = BorderStroke(1.dp, if (state.showRaw) p.accent else p.border),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_code),
-                                contentDescription = null,
-                                tint = if (state.showRaw) p.onAccent else p.ink,
-                                modifier = Modifier.size(16.dp),
+                if (hasActiveApp) {
+                    AnimatedContent(
+                        targetState = state.showRaw,
+                        transitionSpec = {
+                            fadeIn(tween(220)) togetherWith fadeOut(tween(180))
+                        },
+                        label = "unburn_toggle",
+                    ) { showRaw ->
+                        if (showRaw) {
+                            RawOpenUiViewer(
+                                source = state.openUiSource,
+                                isStreaming = state.isStreaming,
+                                onCopy = onCopyRaw,
                             )
-                            Text(
-                                text = if (state.showRaw) "Live UI" else "Unburn",
-                                color = if (state.showRaw) p.onAccent else p.ink,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
+                        } else {
+                            renderer.Render(
+                                sessionKey = state.activeSessionId ?: "empty",
+                                program = state.openUiSource,
+                                isStreaming = state.isStreaming,
+                                savedOpenUiStateJson = state.openUiStateJson,
+                                interactionBridge = interactionBridge,
+                                timerBridge = timerBridge,
+                                onAction = onUiAction,
+                                onOpenUiStateUpdate = onOpenUiStateUpdate,
                             )
                         }
                     }
-
-                    IconButton(
-                        onClick = onToggleSave,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .semantics { contentDescription = "Save mini-app" },
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_bookmark),
-                            contentDescription = null,
-                            tint = if (state.isSaved) p.accent else p.mutedInk,
-                        )
-                    }
-                } else {
-                    IconButton(
-                        onClick = onOpenSettings,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .semantics { contentDescription = "Open settings" },
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_settings),
-                            contentDescription = null,
-                            tint = p.ink,
-                        )
-                    }
                 }
+
+                Spacer(Modifier.height(12.dp))
             }
-            HorizontalDivider(color = p.border.copy(alpha = 0.2f))
         }
     }
 }
 
 @Composable
-private fun PromptBottomBar(
-    input: String,
-    isStreaming: Boolean,
+private fun WorkspaceTopBar(
+    state: WorkspaceUiState,
     hasActiveApp: Boolean,
-    onInputChange: (String) -> Unit,
-    onSend: () -> Unit,
-    onStop: () -> Unit,
+    onMenuClick: () -> Unit,
+    onNewChatClick: () -> Unit,
+    onSelectModel: (ProviderType, String) -> Unit,
+    onOpenSettings: () -> Unit,
+    onToggleRaw: () -> Unit,
+    onToggleSave: () -> Unit,
 ) {
     val p = LocalBurnOsPalette.current
-    Surface(
-        color = p.background,
-        modifier = Modifier.fillMaxWidth(),
+    var modelMenuExpanded by remember { mutableStateOf(false) }
+
+    val modelLabel = remember(state.settings.activeModel) {
+        formatModelDisplayName(state.settings.activeModel)
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(p.background)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Column {
-            HorizontalDivider(color = p.border.copy(alpha = 0.2f))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = onInputChange,
-                    placeholder = {
+        IconButton(
+            onClick = onMenuClick,
+            modifier = Modifier
+                .size(48.dp)
+                .semantics { contentDescription = "Open sidebar" },
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_sidebar),
+                contentDescription = null,
+                tint = p.ink,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+
+        if (!hasActiveApp) {
+            Box {
+                Surface(
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 36.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable { modelMenuExpanded = true },
+                    color = p.surfaceVariant,
+                    shape = RoundedCornerShape(999.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clip(CircleShape)
+                                .background(p.primaryAction),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "B",
+                                color = p.onPrimaryAction,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
                         Text(
-                            if (hasActiveApp) "Refine this mini-app (e.g. \"make it 3 days\")…"
-                            else "Ask anything to build a native mini-app…",
+                            text = modelLabel,
+                            color = p.ink,
+                            style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                    },
-                    maxLines = 4,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.weight(1f),
-                )
+                        Icon(
+                            painter = painterResource(R.drawable.ic_chevron_down),
+                            contentDescription = null,
+                            tint = p.mutedInk,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
 
-                if (isStreaming) {
-                    Button(
-                        onClick = onStop,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = p.ink,
-                            contentColor = p.surface,
-                        ),
+                ModelSelectorDropdown(
+                    expanded = modelMenuExpanded,
+                    state = state,
+                    onDismiss = { modelMenuExpanded = false },
+                    onSelectModel = { provider, model ->
+                        modelMenuExpanded = false
+                        onSelectModel(provider, model)
+                    },
+                    onOpenSettings = {
+                        modelMenuExpanded = false
+                        onOpenSettings()
+                    },
+                )
+            }
+            Spacer(Modifier.weight(1f))
+        } else {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = state.title,
+                    color = p.ink,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val subtitle = when {
+                    state.isStreaming && state.isOfflineDemo -> "Offline demo • Streaming…"
+                    state.isStreaming -> "$modelLabel • Streaming…"
+                    state.isOfflineDemo -> "Offline demo"
+                    else -> modelLabel
+                }
+                Text(
+                    text = subtitle,
+                    color = p.mutedInk,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Surface(
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 38.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable(onClick = onToggleRaw)
+                    .semantics { contentDescription = "Toggle raw OpenUI code" },
+                color = if (state.showRaw) p.primaryAction else p.surfaceVariant,
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, if (state.showRaw) p.primaryAction else p.border),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_code),
+                        contentDescription = null,
+                        tint = if (state.showRaw) p.onPrimaryAction else p.ink,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Text(
+                        text = if (state.showRaw) "UI" else "Unburn",
+                        color = if (state.showRaw) p.onPrimaryAction else p.ink,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+
+            IconButton(
+                onClick = onToggleSave,
+                modifier = Modifier
+                    .size(44.dp)
+                    .semantics { contentDescription = "Save mini-app" },
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_bookmark),
+                    contentDescription = null,
+                    tint = if (state.isSaved) p.ink else p.mutedInk,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+
+        IconButton(
+            onClick = onNewChatClick,
+            modifier = Modifier
+                .size(48.dp)
+                .semantics { contentDescription = "New chat" },
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_new_chat),
+                contentDescription = null,
+                tint = p.ink,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModelSelectorDropdown(
+    expanded: Boolean,
+    state: WorkspaceUiState,
+    onDismiss: () -> Unit,
+    onSelectModel: (ProviderType, String) -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val p = LocalBurnOsPalette.current
+    val gatewaySuggestions = remember(state.availableModels, state.settings.gatewayModel) {
+        (listOf(state.settings.gatewayModel) + state.availableModels + listOf(
+            "google/gemini-3.6-flash-free",
+            "google/gemini-4-hydrogen-free",
+        )).filter { it.isNotBlank() }.distinct().take(6)
+    }
+
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        containerColor = p.surface,
+    ) {
+        Text(
+            text = "OpenUI Gateway",
+            color = p.mutedInk,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+        )
+        gatewaySuggestions.forEach { modelId ->
+            val selected = state.settings.providerType == ProviderType.OPENUI_GATEWAY &&
+                state.settings.gatewayModel == modelId
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = if (selected) "✓ ${formatModelDisplayName(modelId)}" else formatModelDisplayName(modelId),
+                        color = p.ink,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+                onClick = { onSelectModel(ProviderType.OPENUI_GATEWAY, modelId) },
+            )
+        }
+        HorizontalDivider(color = p.border)
+        DropdownMenuItem(
+            text = {
+                val selected = state.settings.providerType == ProviderType.CUSTOM_OPENAI
+                Text(
+                    text = if (selected) "✓ Custom (${state.settings.customModel})" else "Custom (${state.settings.customModel})",
+                    color = p.ink,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            onClick = { onSelectModel(ProviderType.CUSTOM_OPENAI, state.settings.customModel) },
+        )
+        DropdownMenuItem(
+            text = {
+                Text(
+                    text = "Model & API Settings…",
+                    color = p.mutedInk,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            },
+            onClick = onOpenSettings,
+        )
+    }
+}
+
+@Composable
+private fun SuggestionChipsRow(
+    demos: List<ShowcaseSpec>,
+    onSelectDemo: (ShowcaseSpec) -> Unit,
+) {
+    val p = LocalBurnOsPalette.current
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(demos, key = { it.id }) { demo ->
+            val shape = RoundedCornerShape(14.dp)
+            Surface(
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 42.dp)
+                    .shadow(
+                        elevation = if (p.isDark) 0.dp else 1.dp,
+                        shape = shape,
+                        ambientColor = p.softShadowColor,
+                        spotColor = p.softShadowColor,
+                    )
+                    .clip(shape)
+                    .clickable { onSelectDemo(demo) },
+                color = p.surface,
+                shape = shape,
+                border = BorderStroke(1.dp, p.border),
+            ) {
+                Text(
+                    text = demo.shortChip,
+                    color = p.ink,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PillPromptInput(
+    input: String,
+    isStreaming: Boolean,
+    hasActiveLiveApp: Boolean,
+    onInputChange: (String) -> Unit,
+    onSend: () -> Unit,
+    onStop: () -> Unit,
+    onVoiceClick: () -> Unit,
+) {
+    val p = LocalBurnOsPalette.current
+    val pillShape = RoundedCornerShape(28.dp)
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .shadow(
+                elevation = if (p.isDark) 0.dp else 6.dp,
+                shape = pillShape,
+                ambientColor = p.softShadowColor,
+                spotColor = p.softShadowColor,
+            ),
+        color = p.surface,
+        shape = pillShape,
+        border = BorderStroke(1.dp, p.border),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 18.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 6.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (input.isEmpty()) {
+                    Text(
+                        text = if (hasActiveLiveApp) "Refine this mini-app..." else "Ask anything...",
+                        color = p.mutedInk,
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = input,
+                    onValueChange = onInputChange,
+                    maxLines = 4,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = p.ink),
+                    cursorBrush = SolidColor(p.primaryAction),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            IconButton(
+                onClick = onVoiceClick,
+                modifier = Modifier
+                    .size(44.dp)
+                    .semantics { contentDescription = "Voice input" },
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_mic),
+                    contentDescription = null,
+                    tint = p.mutedInk,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+
+            val canSend = input.isNotBlank()
+            val btnBg = when {
+                isStreaming -> p.primaryAction
+                canSend -> p.primaryAction
+                else -> p.surfaceVariant
+            }
+            val iconTint = when {
+                isStreaming || canSend -> p.onPrimaryAction
+                else -> p.mutedInk
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(btnBg)
+                    .clickable(enabled = isStreaming || canSend) {
+                        if (isStreaming) onStop() else onSend()
+                    }
+                    .semantics {
+                        contentDescription = if (isStreaming) "Stop streaming" else "Send prompt"
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(if (isStreaming) R.drawable.ic_stop else R.drawable.ic_arrow_up),
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun BurnOsDrawerSheet(
+    state: WorkspaceUiState,
+    onSelectDestination: (DrawerDestination) -> Unit,
+    onOpenSession: (MiniAppSessionEntity) -> Unit,
+    onLongPressSession: (MiniAppSessionEntity) -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val p = LocalBurnOsPalette.current
+    val groupedHistory = remember(state.sessions) {
+        HistoryGrouper.groupByDay(state.sessions, timestampProvider = { it.updatedAtMs })
+    }
+
+    ModalDrawerSheet(
+        drawerContainerColor = p.background,
+        modifier = Modifier.width(300.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+        ) {
+            // Top nav destinations
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                val navItems = listOf(
+                    DrawerDestination.HOME to R.drawable.ic_new_chat,
+                    DrawerDestination.PROJECTS to R.drawable.ic_projects,
+                    DrawerDestination.CRON to R.drawable.ic_cron,
+                    DrawerDestination.NOTES to R.drawable.ic_notes,
+                    DrawerDestination.TODO to R.drawable.ic_todo,
+                    DrawerDestination.SCHEDULE to R.drawable.ic_schedule,
+                )
+                navItems.forEach { (dest, iconRes) ->
+                    val selected = state.destination == dest &&
+                        (dest != DrawerDestination.HOME || state.activeSessionId == null)
+                    Row(
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 52.dp, minHeight = 52.dp)
-                            .semantics { contentDescription = "Stop streaming" },
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 44.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) p.surfaceVariant else Color.Transparent)
+                            .clickable { onSelectDestination(dest) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_stop),
+                            painter = painterResource(iconRes),
                             contentDescription = null,
-                            tint = p.surface,
+                            tint = p.ink,
+                            modifier = Modifier.size(19.dp),
+                        )
+                        Text(
+                            text = dest.label,
+                            color = p.ink,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = p.border)
+
+            // Middle grouped history
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (groupedHistory.isEmpty()) {
+                    item {
+                        Text(
+                            text = "No history yet",
+                            color = p.mutedInk,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
                         )
                     }
                 } else {
-                    Button(
-                        onClick = onSend,
-                        enabled = input.isNotBlank(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = p.accent,
-                            contentColor = p.onAccent,
-                        ),
+                    groupedHistory.forEach { group ->
+                        item(key = "header_${group.bucket.name}") {
+                            Text(
+                                text = group.bucket.label,
+                                color = p.mutedInk,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(
+                                    start = 12.dp,
+                                    end = 12.dp,
+                                    top = 12.dp,
+                                    bottom = 4.dp,
+                                ),
+                            )
+                        }
+                        items(group.items, key = { it.id }) { session ->
+                            val isActive = session.id == state.activeSessionId &&
+                                state.destination == DrawerDestination.HOME
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 42.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isActive) p.surfaceVariant else Color.Transparent)
+                                    .combinedClickable(
+                                        onClick = { onOpenSession(session) },
+                                        onLongClick = { onLongPressSession(session) },
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = session.title,
+                                    color = p.ink,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (session.isSaved) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_bookmark),
+                                        contentDescription = "Saved",
+                                        tint = p.mutedInk,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Bottom fixed footer: local profile on left, settings icon on right
+            HorizontalDivider(color = p.border)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    val initial = state.settings.profileName
+                        .trim()
+                        .firstOrNull()
+                        ?.uppercaseChar()
+                        ?.toString() ?: "B"
+                    Box(
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 52.dp, minHeight = 52.dp)
-                            .semantics { contentDescription = "Build mini-app" },
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(p.primaryAction),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_send),
-                            contentDescription = null,
-                            tint = p.onAccent,
+                        Text(
+                            text = initial,
+                            color = p.onPrimaryAction,
+                            style = MaterialTheme.typography.labelLarge,
                         )
                     }
+                    Text(
+                        text = state.settings.profileName,
+                        color = p.ink,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                IconButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .semantics { contentDescription = "Open settings" },
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_settings),
+                        contentDescription = null,
+                        tint = p.ink,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EmptyWorkspaceView(
-    showcaseDemos: List<ShowcaseSpec>,
-    hasApiKey: Boolean,
-    onLaunchShowcase: (ShowcaseSpec) -> Unit,
-    onRunLivePrompt: (String) -> Unit,
-    onOpenSettings: () -> Unit,
+private fun HistoryManageDialog(
+    entity: MiniAppSessionEntity,
+    onDismiss: () -> Unit,
+    onRename: (String) -> Unit,
+    onDelete: () -> Unit,
 ) {
     val p = LocalBurnOsPalette.current
+    var titleDraft by remember(entity.id) { mutableStateOf(entity.title) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        EditorialSurface(accent = true) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = p.surface,
+        title = {
+            Text("Manage session", color = p.ink, style = MaterialTheme.typography.titleLarge)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = titleDraft,
+                    onValueChange = { titleDraft = it },
+                    label = { Text("Title") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onRename(titleDraft) },
+                enabled = titleDraft.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = p.primaryAction,
+                    contentColor = p.onPrimaryAction,
+                ),
+            ) {
+                Text("Rename", style = MaterialTheme.typography.labelLarge)
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = onDelete) {
+                    Text("Delete", color = p.error)
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel", color = p.ink)
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun PartBPreviewScreen(
+    destination: DrawerDestination,
+    onBack: () -> Unit,
+) {
+    val p = LocalBurnOsPalette.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(p.background)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .size(48.dp)
+                    .semantics { contentDescription = "Back to workspace" },
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_back),
+                    contentDescription = null,
+                    tint = p.ink,
+                )
+            }
+            Text(
+                text = destination.label,
+                color = p.ink,
+                style = MaterialTheme.typography.titleLarge,
+            )
+        }
+        HorizontalDivider(color = p.border)
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
             Column(
-                modifier = Modifier.padding(18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = "BURNOS WORKSPACE",
-                    color = p.accent,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                )
-                Text(
-                    text = "Every prompt builds a live native mini-app.",
+                    text = destination.label,
                     color = p.ink,
-                    fontSize = 23.sp,
-                    lineHeight = 29.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    style = MaterialTheme.typography.headlineMedium,
                 )
                 Text(
-                    text = "No chat bubbles. Stream OpenUI Lang straight into interactive checklists, timers, itineraries, carousels, and explainers.",
+                    text = "Local Room-backed ${destination.label} view arrives in Part B.",
                     color = p.mutedInk,
                     style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
                 )
-                if (!hasApiKey) {
-                    Spacer(Modifier.height(4.dp))
-                    OutlinedButton(
-                        onClick = onOpenSettings,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, p.border),
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    ) {
-                        Text("Configure OpenUI Gateway Key (BYOK)", color = p.ink, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-
-        Text(
-            text = "Offline Showcase (Works immediately)",
-            color = p.ink,
-            fontWeight = FontWeight.Bold,
-            fontSize = 15.sp,
-        )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            showcaseDemos.forEach { demo ->
-                Surface(
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onLaunchShowcase(demo) },
-                    color = p.surface,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(p.borderWidth, p.border),
-                ) {
-                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                        Text(demo.shortChip, color = p.ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text("Offline demo →", color = p.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-        }
-
-        if (hasApiKey) {
-            Text(
-                text = "Try a live prompt",
-                color = p.ink,
-                fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf(
-                    "Help me take notes for OS exam",
-                    "Set a 25-minute deep study timer",
-                    "Plan a weekend in Kyoto with budget",
-                ).forEach { prompt ->
-                    Surface(
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 44.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .clickable { onRunLivePrompt(prompt) },
-                        color = p.surfaceVariant,
-                        shape = RoundedCornerShape(999.dp),
-                        border = BorderStroke(1.dp, p.border),
-                    ) {
-                        Text(
-                            text = prompt,
-                            color = p.ink,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        )
-                    }
-                }
             }
         }
     }
@@ -611,7 +1166,7 @@ private fun RawOpenUiViewer(
     Surface(
         color = p.codeBackground,
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(p.borderWidth, p.border),
+        border = BorderStroke(1.dp, p.border),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -621,17 +1176,16 @@ private fun RawOpenUiViewer(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (isStreaming) "OPENUI LANG • STREAMING" else "OPENUI LANG • RAW SOURCE",
-                    color = p.accent,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
+                    text = if (isStreaming) "OPENUI LANG • STREAMING" else "OPENUI LANG • RAW",
+                    color = p.codeInk,
+                    style = MaterialTheme.typography.labelSmall,
                     letterSpacing = 0.8.sp,
                 )
                 TextButton(
                     onClick = onCopy,
                     modifier = Modifier.defaultMinSize(minHeight = 40.dp),
                 ) {
-                    Text("Copy", color = p.codeInk, fontWeight = FontWeight.Bold)
+                    Text("Copy", color = p.codeInk, style = MaterialTheme.typography.labelLarge)
                 }
             }
             Text(
@@ -655,14 +1209,14 @@ private fun ErrorBannerCard(
 ) {
     val p = LocalBurnOsPalette.current
     Surface(
-        color = p.error.copy(alpha = 0.1f),
+        color = p.surface,
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.25.dp, p.error),
+        border = BorderStroke(1.dp, p.error.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
                 text = message,
@@ -674,25 +1228,34 @@ private fun ErrorBannerCard(
                 if (showSettingsCta) {
                     Button(
                         onClick = onOpenSettings,
-                        colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = p.onAccent),
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = p.primaryAction,
+                            contentColor = p.onPrimaryAction,
+                        ),
                         modifier = Modifier.defaultMinSize(minHeight = 44.dp),
                     ) {
-                        Text("Open Settings", fontWeight = FontWeight.Bold)
+                        Text("Open Settings", style = MaterialTheme.typography.labelLarge)
                     }
                     OutlinedButton(
                         onClick = onTryDemo,
+                        shape = RoundedCornerShape(999.dp),
                         border = BorderStroke(1.dp, p.border),
                         modifier = Modifier.defaultMinSize(minHeight = 44.dp),
                     ) {
-                        Text("Try Offline Demo", color = p.ink)
+                        Text("Try Offline Demo", color = p.ink, style = MaterialTheme.typography.labelLarge)
                     }
                 } else {
                     Button(
                         onClick = onRetry,
-                        colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = p.onAccent),
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = p.primaryAction,
+                            contentColor = p.onPrimaryAction,
+                        ),
                         modifier = Modifier.defaultMinSize(minHeight = 44.dp),
                     ) {
-                        Text("Retry", fontWeight = FontWeight.Bold)
+                        Text("Retry", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -700,154 +1263,15 @@ private fun ErrorBannerCard(
     }
 }
 
-@Composable
-private fun BurnOsDrawer(
-    state: WorkspaceUiState,
-    showcaseDemos: List<ShowcaseSpec>,
-    onNewWorkspace: () -> Unit,
-    onLaunchShowcase: (ShowcaseSpec) -> Unit,
-    onOpenSession: (com.burnos.app.data.db.MiniAppSessionEntity) -> Unit,
-    onDeleteSession: (String) -> Unit,
-    onOpenSettings: () -> Unit,
-) {
-    val p = LocalBurnOsPalette.current
-    ModalDrawerSheet(
-        drawerContainerColor = p.background,
-        modifier = Modifier.width(300.dp),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxHeight()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text("BurnOS", color = p.accent, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-            Text(
-                text = "Every prompt builds a live native mini-app.",
-                color = p.mutedInk,
-                fontSize = 12.sp,
-            )
-
-            Button(
-                onClick = onNewWorkspace,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = p.onAccent),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp),
-            ) {
-                Text("+ New Workspace", fontWeight = FontWeight.Bold)
-            }
-
-            OutlinedButton(
-                onClick = onOpenSettings,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, p.border),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp),
-            ) {
-                Text("Provider & API Settings", color = p.ink, fontWeight = FontWeight.SemiBold)
-            }
-
-            HorizontalDivider(color = p.border.copy(alpha = 0.2f))
-            Text("Offline Showcase", color = p.mutedInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            showcaseDemos.forEach { demo ->
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onLaunchShowcase(demo) },
-                    color = p.surface,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, p.border.copy(alpha = 0.4f)),
-                ) {
-                    Text(
-                        text = demo.title,
-                        color = p.ink,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                    )
-                }
-            }
-
-            val saved = state.sessions.filter { it.isSaved }
-            val recent = state.sessions.filter { !it.isSaved }
-
-            if (saved.isNotEmpty()) {
-                HorizontalDivider(color = p.border.copy(alpha = 0.2f))
-                Text("Saved Mini-Apps", color = p.mutedInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                saved.forEach { session ->
-                    SessionDrawerRow(
-                        title = session.title,
-                        subtitle = if (session.isOfflineDemo) "Offline demo" else session.providerLabel,
-                        isActive = session.id == state.activeSessionId,
-                        onOpen = { onOpenSession(session) },
-                        onDelete = { onDeleteSession(session.id) },
-                    )
-                }
-            }
-
-            if (recent.isNotEmpty()) {
-                HorizontalDivider(color = p.border.copy(alpha = 0.2f))
-                Text("Recent History", color = p.mutedInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                recent.take(20).forEach { session ->
-                    SessionDrawerRow(
-                        title = session.title,
-                        subtitle = if (session.isOfflineDemo) "Offline demo" else session.providerLabel,
-                        isActive = session.id == state.activeSessionId,
-                        onOpen = { onOpenSession(session) },
-                        onDelete = { onDeleteSession(session.id) },
-                    )
-                }
-            }
+private fun formatModelDisplayName(rawModel: String): String {
+    val shortName = rawModel.substringAfterLast('/')
+        .removeSuffix("-free")
+        .replace('-', ' ')
+        .trim()
+    if (shortName.isBlank()) return "Select Model"
+    return shortName.split(' ')
+        .joinToString(" ") { part ->
+            if (part.all { it.isDigit() || it == '.' }) part
+            else part.replaceFirstChar { it.uppercaseChar() }
         }
-    }
-}
-
-@Composable
-private fun SessionDrawerRow(
-    title: String,
-    subtitle: String,
-    isActive: Boolean,
-    onOpen: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    val p = LocalBurnOsPalette.current
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onOpen),
-        color = if (isActive) p.accent.copy(alpha = 0.12f) else p.surfaceVariant,
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, if (isActive) p.accent else p.border.copy(alpha = 0.25f)),
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    color = p.ink,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(text = subtitle, color = p.mutedInk, fontSize = 11.sp)
-            }
-            TextButton(
-                onClick = onDelete,
-                modifier = Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 44.dp),
-            ) {
-                Text("×", color = p.mutedInk, fontSize = 18.sp)
-            }
-        }
-    }
 }
