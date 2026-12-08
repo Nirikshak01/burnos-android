@@ -1,0 +1,103 @@
+name: Build BurnOS APK
+
+on:
+  push:
+    branches: [ "main" ]
+    tags: [ "v*" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Test & Build Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK build-tools 35
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Run unit tests
+        run: gradle testDebugUnitTest --no-daemon
+
+      - name: Prepare release signing keystore
+        id: keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          KEYSTORE_FILE="$RUNNER_TEMP/burnos-release.jks"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE_FILE"
+            echo "RELEASE_KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "RELEASE_KEYSTORE_PASSWORD=$KEYSTORE_PASS" >> "$GITHUB_ENV"
+            echo "RELEASE_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "RELEASE_KEY_PASSWORD=$KEY_PASS" >> "$GITHUB_ENV"
+          else
+            echo "::warning::RELEASE_KEYSTORE_BASE64 secret not set. Generating an ephemeral release keystore — signature changes every CI run, so upgrading requires uninstalling the previous APK first."
+            EPHEMERAL_PASS="burnos-ephemeral-$(date +%s)"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_FILE" \
+              -storepass "$EPHEMERAL_PASS" \
+              -alias burnos \
+              -keypass "$EPHEMERAL_PASS" \
+              -keyalg RSA -keysize 2048 -validity 365 \
+              -dname "CN=BurnOS CI, OU=Mobile, O=BurnOS, L=Local, S=NA, C=US"
+            echo "RELEASE_KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "RELEASE_KEYSTORE_PASSWORD=$EPHEMERAL_PASS" >> "$GITHUB_ENV"
+            echo "RELEASE_KEY_ALIAS=burnos" >> "$GITHUB_ENV"
+            echo "RELEASE_KEY_PASSWORD=$EPHEMERAL_PASS" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build minified release APK
+        run: gradle assembleRelease --no-daemon
+
+      - name: Verify APK signature and 30 MB size cap
+        run: |
+          APK_IN="$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          if [ -z "$APK_IN" ] || [ ! -f "$APK_IN" ]; then
+            echo "::error::Release APK not found!"
+            exit 1
+          fi
+          cp "$APK_IN" BurnOS-release.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose BurnOS-release.apk
+          SIZE_BYTES=$(stat -c%s BurnOS-release.apk)
+          SIZE_MB=$(awk "BEGIN {printf \"%.2f\", $SIZE_BYTES / (1024 * 1024)}")
+          echo "BurnOS-release.apk size: ${SIZE_MB} MB (${SIZE_BYTES} bytes)"
+          MAX_BYTES=$((30 * 1024 * 1024))
+          if [ "$SIZE_BYTES" -gt "$MAX_BYTES" ]; then
+            echo "::error::APK size ${SIZE_MB} MB exceeds hard 30 MB limit!"
+            exit 1
+          fi
+
+      - name: Upload BurnOS-release.apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BurnOS-release
+          path: BurnOS-release.apk
+          if-no-files-found: error
+
+      - name: Attach APK to tag pre-release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: true
+          files: BurnOS-release.apk
