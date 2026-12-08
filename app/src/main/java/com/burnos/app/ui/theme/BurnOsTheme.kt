@@ -30,15 +30,15 @@ val BurnOsTypography = Typography(
     headlineLarge = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 26.sp,
-        lineHeight = 32.sp,
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
         letterSpacing = (-0.4).sp,
     ),
     headlineMedium = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
         letterSpacing = (-0.2).sp,
     ),
     titleLarge = TextStyle(
@@ -62,8 +62,8 @@ val BurnOsTypography = Typography(
     bodyMedium = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
+        fontSize = 14.5.sp,
+        lineHeight = 21.sp,
     ),
     bodySmall = TextStyle(
         fontFamily = InterFontFamily,
@@ -88,8 +88,20 @@ val BurnOsTypography = Typography(
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 14.sp,
+        letterSpacing = 0.7.sp,
     ),
 )
+
+object BurnOsLayout {
+    val PageHorizontalPadding: Dp = 16.dp
+    val MaxReadableWidth: Dp = 640.dp
+    val SectionSpacing: Dp = 16.dp
+    val CardPadding: Dp = 16.dp
+    val InnerSpacing: Dp = 10.dp
+    val CardRadius: Dp = 18.dp
+    val InnerRadius: Dp = 12.dp
+    val PillRadius: Dp = 999.dp
+}
 
 @Immutable
 data class BurnOsPalette(
@@ -97,6 +109,11 @@ data class BurnOsPalette(
     val background: Color,
     val surface: Color,
     val surfaceVariant: Color,
+    val glassSurface: Color,
+    val glassSurfaceElevated: Color,
+    val glassHighlight: Color,
+    val shimmerBase: Color,
+    val shimmerHighlight: Color,
     val ink: Color,
     val mutedInk: Color,
     val border: Color,
@@ -113,39 +130,49 @@ data class BurnOsPalette(
 
 val LightBurnOsPalette = BurnOsPalette(
     isDark = false,
-    background = Color(0xFFFCFCFC),
-    surface = Color(0xFFFFFFFF),
-    surfaceVariant = Color(0xFFF4F4F5),
-    ink = Color(0xFF111111),
-    mutedInk = Color(0xFF6B6B6B),
-    border = Color(0xFFE8E8E8),
+    background = Color(0xFFF6F6F8),
+    surface = Color(0xEBFFFFFF),
+    surfaceVariant = Color(0xCCECEEF2),
+    glassSurface = Color(0xDBFFFFFF),
+    glassSurfaceElevated = Color(0xF0FFFFFF),
+    glassHighlight = Color(0xB3FFFFFF),
+    shimmerBase = Color(0xFFE6E7EB),
+    shimmerHighlight = Color(0xFFF4F5F7),
+    ink = Color(0xFF111113),
+    mutedInk = Color(0xFF63636B),
+    border = Color(0xFFE1E2E7),
     borderWidth = 1.dp,
-    primaryAction = Color(0xFF111111),
+    primaryAction = Color(0xFF111113),
     onPrimaryAction = Color(0xFFFFFFFF),
-    softShadowColor = Color(0x14000000),
+    softShadowColor = Color(0x16000000),
     success = Color(0xFF16794B),
     warning = Color(0xFFB45309),
     error = Color(0xFFC62828),
-    codeBackground = Color(0xFF141416),
+    codeBackground = Color(0xFF141418),
     codeInk = Color(0xFFF4F4F5),
 )
 
 val DarkBurnOsPalette = BurnOsPalette(
     isDark = true,
-    background = Color(0xFF0E0E10),
-    surface = Color(0xFF17171A),
-    surfaceVariant = Color(0xFF222226),
+    background = Color(0xFF0B0B0E),
+    surface = Color(0xD916161B),
+    surfaceVariant = Color(0xD9212128),
+    glassSurface = Color(0xCC17171C),
+    glassSurfaceElevated = Color(0xE61E1E24),
+    glassHighlight = Color(0x1CFFFFFF),
+    shimmerBase = Color(0xFF1E1E24),
+    shimmerHighlight = Color(0xFF2B2B34),
     ink = Color(0xFFF4F4F6),
-    mutedInk = Color(0xFF9A9AA2),
-    border = Color(0xFF2A2A30),
+    mutedInk = Color(0xFF9A9AA5),
+    border = Color(0xFF2A2A33),
     borderWidth = 1.dp,
     primaryAction = Color(0xFFF4F4F6),
-    onPrimaryAction = Color(0xFF111111),
-    softShadowColor = Color(0x33000000),
+    onPrimaryAction = Color(0xFF111113),
+    softShadowColor = Color(0x40000000),
     success = Color(0xFF34C759),
     warning = Color(0xFFFF9F0A),
     error = Color(0xFFFF453A),
-    codeBackground = Color(0xFF09090B),
+    codeBackground = Color(0xFF08080A),
     codeInk = Color(0xFFE4E4E7),
 )
 

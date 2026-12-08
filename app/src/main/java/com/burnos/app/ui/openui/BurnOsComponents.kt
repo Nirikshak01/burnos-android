@@ -38,7 +38,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -48,7 +50,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
@@ -59,6 +60,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.burnos.app.ui.components.GlassCardSurface
+import com.burnos.app.ui.theme.BurnOsLayout
 import com.burnos.app.ui.theme.LocalBurnOsPalette
 import com.openui.annotations.OpenUIAction
 import com.openui.annotations.OpenUIComponent
@@ -121,30 +124,22 @@ data class ToggleState(val key: String, val value: Boolean)
 
 // ---- Minimal Neutral Surface & Progress Helpers ----
 
+private val LocalInsideCard = compositionLocalOf { false }
+
 @Composable
 internal fun MinimalCardSurface(
     modifier: Modifier = Modifier,
     accent: Boolean = false,
+    onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    val p = LocalBurnOsPalette.current
-    val shape = RoundedCornerShape(16.dp)
-    val bg = if (accent) p.surfaceVariant else p.surface
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .shadow(
-                elevation = if (p.isDark) 0.dp else 2.dp,
-                shape = shape,
-                ambientColor = p.softShadowColor,
-                spotColor = p.softShadowColor,
-            ),
-        color = bg,
-        shape = shape,
-        border = BorderStroke(p.borderWidth, p.border),
-    ) {
-        content()
-    }
+    GlassCardSurface(
+        modifier = modifier,
+        elevated = accent,
+        radius = BurnOsLayout.CardRadius,
+        onClick = onClick,
+        content = content,
+    )
 }
 
 @Composable
@@ -182,7 +177,7 @@ fun Stack(
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(BurnOsLayout.SectionSpacing),
     ) {
         children.forEach { it.Content() }
     }
@@ -217,19 +212,21 @@ fun Card(
 ) {
     val p = LocalBurnOsPalette.current
     MinimalCardSurface(modifier = modifier, accent = accent) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (!title.isNullOrBlank()) {
-                Text(
-                    text = title,
-                    color = p.ink,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
-                )
+        CompositionLocalProvider(LocalInsideCard provides true) {
+            Column(
+                modifier = Modifier.padding(BurnOsLayout.CardPadding),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (!title.isNullOrBlank()) {
+                    Text(
+                        text = title,
+                        color = p.ink,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                children.forEach { it.Content() }
             }
-            children.forEach { it.Content() }
         }
     }
 }
@@ -245,7 +242,9 @@ fun Header(
 ) {
     val p = LocalBurnOsPalette.current
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (!badge.isNullOrBlank()) {
@@ -259,7 +258,7 @@ fun Header(
                     text = badge.uppercase(Locale.US),
                     color = p.mutedInk,
                     style = MaterialTheme.typography.labelSmall,
-                    letterSpacing = 0.7.sp,
+                    letterSpacing = 0.8.sp,
                 )
             }
         }
@@ -289,11 +288,12 @@ fun AppText(
     modifier: Modifier = Modifier,
 ) {
     val p = LocalBurnOsPalette.current
+    val insideCard = LocalInsideCard.current
     when (tone) {
         TextTone.code -> Surface(
             modifier = modifier.fillMaxWidth(),
             color = p.codeBackground,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(BurnOsLayout.InnerRadius),
         ) {
             Text(
                 text = content,
@@ -315,8 +315,9 @@ fun AppText(
                 text = content,
                 color = color,
                 style = MaterialTheme.typography.bodyMedium,
-                lineHeight = 21.sp,
-                modifier = modifier.fillMaxWidth(),
+                modifier = modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (insideCard) 0.dp else 4.dp),
             )
         }
     }
@@ -448,10 +449,11 @@ fun Checklist(
     var editingText by rememberSaveable(id) { mutableStateOf("") }
 
     MinimalCardSurface(modifier = modifier) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        CompositionLocalProvider(LocalInsideCard provides true) {
+            Column(
+                modifier = Modifier.padding(BurnOsLayout.CardPadding),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -566,6 +568,7 @@ fun Checklist(
                         Text("Add", style = MaterialTheme.typography.labelLarge)
                     }
                 }
+            }
             }
         }
     }
@@ -868,7 +871,7 @@ fun PosterCarousel(
         ) { page ->
             val item = items[page]
             MinimalCardSurface(
-                modifier = Modifier.clickable { inspectedItem = item },
+                onClick = { inspectedItem = item },
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(
@@ -1058,39 +1061,50 @@ fun BudgetBar(
     modifier: Modifier = Modifier,
 ) {
     val p = LocalBurnOsPalette.current
+    val insideCard = LocalInsideCard.current
     val safeTotal = totalBudget.coerceAtLeast(1.0)
     val fraction = (amount / safeTotal).toFloat().coerceIn(0f, 1f)
     val pct = (fraction * 100f).toInt()
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(
-            text = category,
-            color = p.ink,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+    val barContent: @Composable (Modifier) -> Unit = { barMod ->
+        Column(
+            modifier = barMod.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = "$currency${amount.toLong()} / $currency${safeTotal.toLong()}",
-                color = p.mutedInk,
-                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-            )
-            Text(
-                text = "$pct%",
+                text = category,
                 color = p.ink,
-                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "$currency${amount.toLong()} / $currency${safeTotal.toLong()}",
+                    color = p.mutedInk,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                )
+                Text(
+                    text = "$pct%",
+                    color = p.ink,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                )
+            }
+            MinimalProgressTrack(progress = fraction)
         }
-        MinimalProgressTrack(progress = fraction)
+    }
+
+    if (insideCard) {
+        barContent(modifier)
+    } else {
+        MinimalCardSurface(modifier = modifier) {
+            barContent(Modifier.padding(BurnOsLayout.CardPadding))
+        }
     }
 }
 
@@ -1281,45 +1295,56 @@ fun Steps(
     modifier: Modifier = Modifier,
 ) {
     val p = LocalBurnOsPalette.current
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        items.forEachIndexed { index, step ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(p.primaryAction),
-                    contentAlignment = Alignment.Center,
+    val insideCard = LocalInsideCard.current
+    val stepsContent: @Composable (Modifier) -> Unit = { colMod ->
+        Column(
+            modifier = colMod.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items.forEachIndexed { index, step ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top,
                 ) {
-                    Text(
-                        text = "${index + 1}",
-                        color = p.onPrimaryAction,
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = step.title,
-                        color = p.ink,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        text = step.detail,
-                        color = p.mutedInk,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(p.primaryAction),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "${index + 1}",
+                            color = p.onPrimaryAction,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = step.title,
+                            color = p.ink,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            text = step.detail,
+                            color = p.mutedInk,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                 }
             }
+        }
+    }
+
+    if (insideCard) {
+        stepsContent(modifier)
+    } else {
+        MinimalCardSurface(modifier = modifier) {
+            stepsContent(Modifier.padding(BurnOsLayout.CardPadding))
         }
     }
 }
@@ -1339,10 +1364,11 @@ fun Quiz(
     val answered = pickedIndex >= 0
 
     MinimalCardSurface(modifier = modifier) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        CompositionLocalProvider(LocalInsideCard provides true) {
+            Column(
+                modifier = Modifier.padding(BurnOsLayout.CardPadding),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
             Text(
                 text = "QUICK CHECK",
                 color = p.mutedInk,

@@ -139,22 +139,68 @@ class ScreenshotTests {
     }
 
     @Test
-    fun travelMiniAppBudgetBarsAndOfflineHeader() {
-        val travelSource = listOf(
-            File("src/main/assets/showcase/travel.openui"),
-            File("app/src/main/assets/showcase/travel.openui"),
+    fun travelMiniAppLight() {
+        captureShowcaseMiniApp("showcase/travel.openui", "Weekend in Goa", "Plan a Goa trip under 10k", false, "travel_miniapp_light.png")
+    }
+
+    @Test
+    fun travelMiniAppDark() {
+        captureShowcaseMiniApp("showcase/travel.openui", "Weekend in Goa", "Plan a Goa trip under 10k", true, "travel_miniapp_dark.png")
+    }
+
+    @Test
+    fun studyMiniAppLight() {
+        captureShowcaseMiniApp("showcase/study.openui", "OS Exam + Focus Timer", "Make me a study schedule for OS exam", false, "study_miniapp_light.png")
+    }
+
+    @Test
+    fun studyMiniAppDark() {
+        captureShowcaseMiniApp("showcase/study.openui", "OS Exam + Focus Timer", "Make me a study schedule for OS exam", true, "study_miniapp_dark.png")
+    }
+
+    @Test
+    fun animeMiniAppLight() {
+        captureShowcaseMiniApp("showcase/anime.openui", "Popular Anime Picks", "Top popular anime this year", false, "anime_miniapp_light.png")
+    }
+
+    @Test
+    fun animeMiniAppDark() {
+        captureShowcaseMiniApp("showcase/anime.openui", "Popular Anime Picks", "Top popular anime this year", true, "anime_miniapp_dark.png")
+    }
+
+    @Test
+    fun noteMiniAppLight() {
+        captureShowcaseMiniApp("showcase/note.openui", "Sprint Architecture Note", "Create a note for sprint architecture", false, "note_miniapp_light.png")
+    }
+
+    @Test
+    fun noteMiniAppDark() {
+        captureShowcaseMiniApp("showcase/note.openui", "Sprint Architecture Note", "Create a note for sprint architecture", true, "note_miniapp_dark.png")
+    }
+
+    private fun captureShowcaseMiniApp(
+        assetPath: String,
+        title: String,
+        prompt: String,
+        darkMode: Boolean,
+        outputName: String,
+    ) {
+        val source = listOf(
+            File("src/main/assets/$assetPath"),
+            File("app/src/main/assets/$assetPath"),
         ).first { it.exists() }.readText()
 
         val state = WorkspaceUiState(
-            activeSessionId = "showcase_travel",
-            title = "Weekend in Goa",
-            openUiSource = travelSource,
+            activeSessionId = "showcase_${outputName}",
+            title = title,
+            activePrompt = prompt,
+            openUiSource = source,
             isOfflineDemo = true,
             isStreaming = false,
-            settings = AppSettings(darkMode = false),
+            settings = AppSettings(darkMode = darkMode),
         )
         rule.setContent {
-            BurnOsTheme(darkMode = false) {
+            BurnOsTheme(darkMode = darkMode) {
                 WorkspaceHomeContent(
                     state = state,
                     showcaseDemos = demoSpecs,
@@ -164,7 +210,7 @@ class ScreenshotTests {
         }
         rule.mainClock.advanceTimeBy(500L)
         rule.waitForIdle()
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/travel_miniapp_light.png")
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/$outputName")
     }
 
     @Test

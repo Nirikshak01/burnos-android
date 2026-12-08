@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -90,6 +91,9 @@ import com.burnos.app.data.db.HistoryGrouper
 import com.burnos.app.data.db.MiniAppSessionEntity
 import com.burnos.app.data.prefs.ProviderType
 import com.burnos.app.data.showcase.ShowcaseSpec
+import com.burnos.app.ui.components.GlassBackdrop
+import com.burnos.app.ui.components.GlassCardSurface
+import com.burnos.app.ui.components.PromptHeaderPill
 import com.burnos.app.ui.openui.MiniAppInteractionBridge
 import com.burnos.app.ui.openui.NoOpMiniAppInteractionBridge
 import com.burnos.app.ui.openui.NoOpTimerBridge
@@ -97,6 +101,7 @@ import com.burnos.app.ui.openui.TimerBridge
 import com.burnos.app.ui.renderer.UiAction
 import com.burnos.app.ui.renderer.UiRenderer
 import com.burnos.app.ui.settings.SettingsScreen
+import com.burnos.app.ui.theme.BurnOsLayout
 import com.burnos.app.ui.theme.LocalBurnOsPalette
 import kotlinx.coroutines.launch
 
@@ -311,130 +316,148 @@ fun WorkspaceHomeContent(
     val p = LocalBurnOsPalette.current
     val hasActiveApp = state.openUiSource.isNotBlank() || state.isStreaming
 
-    Scaffold(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(p.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding(),
-        containerColor = p.background,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            WorkspaceTopBar(
-                state = state,
-                hasActiveApp = hasActiveApp,
-                onMenuClick = onMenuClick,
-                onNewChatClick = onNewChatClick,
-                onSelectModel = onSelectModel,
-                onOpenSettings = onOpenSettings,
-                onToggleRaw = onToggleRaw,
-                onToggleSave = onToggleSave,
-            )
-        },
-        bottomBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(p.background)
-                    .padding(bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (!hasActiveApp) {
-                    SuggestionChipsRow(
-                        demos = showcaseDemos,
-                        onSelectDemo = onLaunchShowcase,
-                    )
-                }
-                PillPromptInput(
-                    input = state.promptInput,
-                    isStreaming = state.isStreaming,
-                    hasActiveLiveApp = hasActiveApp && !state.isOfflineDemo,
-                    onInputChange = onPromptChange,
-                    onSend = onSubmitPrompt,
-                    onStop = onStopStreaming,
-                    onVoiceClick = onVoiceClick,
+    GlassBackdrop {
+        Scaffold(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding(),
+            containerColor = Color.Transparent,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            topBar = {
+                WorkspaceTopBar(
+                    state = state,
+                    hasActiveApp = hasActiveApp,
+                    onMenuClick = onMenuClick,
+                    onNewChatClick = onNewChatClick,
+                    onSelectModel = onSelectModel,
+                    onOpenSettings = onOpenSettings,
+                    onToggleRaw = onToggleRaw,
+                    onToggleSave = onToggleSave,
                 )
-            }
-        },
-    ) { innerPadding ->
-        if (!hasActiveApp && state.errorBanner == null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(horizontal = 24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
+            },
+            bottomBar = {
                 Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(p.background.copy(alpha = 0.85f))
+                        .padding(top = 6.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(
-                        text = "Good to see you",
-                        color = p.ink,
-                        style = MaterialTheme.typography.headlineLarge,
-                        textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        text = "What's on your mind today?",
-                        color = p.mutedInk,
-                        style = MaterialTheme.typography.headlineMedium,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (state.errorBanner != null) {
-                    ErrorBannerCard(
-                        message = state.errorBanner,
-                        showSettingsCta = state.missingKeyBanner,
-                        onRetry = onRetry,
-                        onOpenSettings = onOpenSettings,
-                        onTryDemo = {
-                            showcaseDemos.firstOrNull()?.let(onLaunchShowcase)
-                        },
+                    if (!hasActiveApp) {
+                        SuggestionChipsRow(
+                            demos = showcaseDemos,
+                            onSelectDemo = onLaunchShowcase,
+                        )
+                    }
+                    PillPromptInput(
+                        input = state.promptInput,
+                        isStreaming = state.isStreaming,
+                        hasActiveLiveApp = hasActiveApp && !state.isOfflineDemo,
+                        onInputChange = onPromptChange,
+                        onSend = onSubmitPrompt,
+                        onStop = onStopStreaming,
+                        onVoiceClick = onVoiceClick,
                     )
                 }
-
-                if (hasActiveApp) {
-                    AnimatedContent(
-                        targetState = state.showRaw,
-                        transitionSpec = {
-                            fadeIn(tween(220)) togetherWith fadeOut(tween(180))
-                        },
-                        label = "unburn_toggle",
-                    ) { showRaw ->
-                        if (showRaw) {
-                            RawOpenUiViewer(
-                                source = state.openUiSource,
-                                isStreaming = state.isStreaming,
-                                onCopy = onCopyRaw,
-                            )
-                        } else {
-                            renderer.Render(
-                                sessionKey = state.activeSessionId ?: "empty",
-                                program = state.openUiSource,
-                                isStreaming = state.isStreaming,
-                                savedOpenUiStateJson = state.openUiStateJson,
-                                interactionBridge = interactionBridge,
-                                timerBridge = timerBridge,
-                                onAction = onUiAction,
-                                onOpenUiStateUpdate = onOpenUiStateUpdate,
-                            )
-                        }
+            },
+        ) { innerPadding ->
+            if (!hasActiveApp && state.errorBanner == null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = "Good to see you",
+                            color = p.ink,
+                            style = MaterialTheme.typography.headlineLarge,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            text = "What's on your mind today?",
+                            color = p.mutedInk,
+                            style = MaterialTheme.typography.headlineMedium,
+                            textAlign = TextAlign.Center,
+                        )
                     }
                 }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = BurnOsLayout.MaxReadableWidth)
+                            .verticalScroll(rememberScrollState())
+                            .padding(
+                                horizontal = BurnOsLayout.PageHorizontalPadding,
+                                vertical = 12.dp,
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(BurnOsLayout.SectionSpacing),
+                    ) {
+                        if (state.activePrompt.isNotBlank()) {
+                            PromptHeaderPill(
+                                prompt = state.activePrompt,
+                                isOfflineDemo = state.isOfflineDemo,
+                            )
+                        }
 
-                Spacer(Modifier.height(12.dp))
+                        if (state.errorBanner != null) {
+                            ErrorBannerCard(
+                                message = state.errorBanner,
+                                showSettingsCta = state.missingKeyBanner,
+                                onRetry = onRetry,
+                                onOpenSettings = onOpenSettings,
+                                onTryDemo = {
+                                    showcaseDemos.firstOrNull()?.let(onLaunchShowcase)
+                                },
+                            )
+                        }
+
+                        if (hasActiveApp) {
+                            AnimatedContent(
+                                targetState = state.showRaw,
+                                transitionSpec = {
+                                    fadeIn(tween(220)) togetherWith fadeOut(tween(180))
+                                },
+                                label = "unburn_toggle",
+                            ) { showRaw ->
+                                if (showRaw) {
+                                    RawOpenUiViewer(
+                                        source = state.openUiSource,
+                                        isStreaming = state.isStreaming,
+                                        onCopy = onCopyRaw,
+                                    )
+                                } else {
+                                    renderer.Render(
+                                        sessionKey = state.activeSessionId ?: "empty",
+                                        program = state.openUiSource,
+                                        isStreaming = state.isStreaming,
+                                        savedOpenUiStateJson = state.openUiStateJson,
+                                        interactionBridge = interactionBridge,
+                                        timerBridge = timerBridge,
+                                        onAction = onUiAction,
+                                        onOpenUiStateUpdate = onOpenUiStateUpdate,
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+                    }
+                }
             }
         }
     }
@@ -461,7 +484,7 @@ private fun WorkspaceTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(p.background)
+            .background(Color.Transparent)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -740,21 +763,13 @@ private fun PillPromptInput(
     onVoiceClick: () -> Unit,
 ) {
     val p = LocalBurnOsPalette.current
-    val pillShape = RoundedCornerShape(28.dp)
 
-    Surface(
+    GlassCardSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .shadow(
-                elevation = if (p.isDark) 0.dp else 6.dp,
-                shape = pillShape,
-                ambientColor = p.softShadowColor,
-                spotColor = p.softShadowColor,
-            ),
-        color = p.surface,
-        shape = pillShape,
-        border = BorderStroke(1.dp, p.border),
+            .padding(horizontal = 16.dp),
+        elevated = true,
+        radius = 28.dp,
     ) {
         Row(
             modifier = Modifier
