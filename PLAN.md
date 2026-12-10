@@ -30,7 +30,7 @@ Take BurnOS from `v0.4.0` to a production-quality, submission-ready Android Gene
 
 ## Phase 1 — Build/CI health
 
-- [ ] **Task 1: Make CI explicitly test, lint, and publish debug APK.**
+- [x] **Task 1: Make CI explicitly test, lint, and publish debug APK.**
   **Files:** `.github/workflows/build-apk.yml`
   **Verification:**
   - CI runs: `gradle testDebugUnitTest lintDebug recordRoborazziDebug assembleDebug --no-daemon`.
@@ -38,7 +38,7 @@ Take BurnOS from `v0.4.0` to a production-quality, submission-ready Android Gene
   - Keeps release APK build, signature verification, screenshots, and 30MB gate unchanged.
   - Failure in tests/lint blocks release build.
 
-- [ ] **Task 2: Clarify release signing behavior in CI.**
+- [x] **Task 2: Clarify release signing behavior in CI.**
   **Files:** `.github/workflows/build-apk.yml`, `README.md`, `DECISIONS.md`
   **Verification:**
   - Branch builds without secrets still produce a clearly marked ephemeral debug/install artifact.

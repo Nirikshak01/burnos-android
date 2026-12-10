@@ -99,6 +99,7 @@ jobs:
           KEY_PASS: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           KEYSTORE_FILE="$RUNNER_TEMP/burnos-release.jks"
+          echo "SIGNING_MODE=real" >> "$GITHUB_ENV"
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
             echo "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE_FILE"
             echo "RELEASE_KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
@@ -109,7 +110,8 @@ jobs:
             echo "::error::Tag builds require RELEASE_KEYSTORE_BASE64, RELEASE_KEYSTORE_PASSWORD, RELEASE_KEY_ALIAS, and RELEASE_KEY_PASSWORD secrets."
             exit 1
           else
-            echo "::warning::RELEASE_KEYSTORE_* secrets not set. Generating an ephemeral release keystore — signature changes every CI run, so upgrading requires uninstalling the previous APK first."
+            echo "SIGNING_MODE=ephemeral" >> "$GITHUB_ENV"
+            echo "::warning::RELEASE_KEYSTORE_* secrets not set. Producing a clearly marked ephemeral branch release build for pipeline validation only. The signature changes every CI run, so uninstall any previous branch build before installing this one."
             EPHEMERAL_PASS="burnos-ephemeral-$(date +%s)"
             keytool -genkeypair -v \
               -keystore "$KEYSTORE_FILE" \
@@ -134,19 +136,33 @@ jobs:
             echo "::error::Release APK not found!"
             exit 1
           fi
-          cp "$APK_IN" BurnOS-release.apk
+          if [ "$SIGNING_MODE" = "ephemeral" ]; then
+            APK_OUT="BurnOS-branch-ephemeral.apk"
+          else
+            APK_OUT="BurnOS-release.apk"
+          fi
+          cp "$APK_IN" "$APK_OUT"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)"
-          "$APKSIGNER" verify --verbose BurnOS-release.apk
-          SIZE_BYTES=$(stat -c%s BurnOS-release.apk)
+          "$APKSIGNER" verify --verbose "$APK_OUT"
+          SIZE_BYTES=$(stat -c%s "$APK_OUT")
           SIZE_MB=$(awk "BEGIN {printf \"%.2f\", $SIZE_BYTES / (1024 * 1024)}")
-          echo "BurnOS-release.apk size: ${SIZE_MB} MB (${SIZE_BYTES} bytes)"
+          echo "$APK_OUT size: ${SIZE_MB} MB (${SIZE_BYTES} bytes) — signing mode: ${SIGNING_MODE:-real}"
           MAX_BYTES=$((30 * 1024 * 1024))
           if [ "$SIZE_BYTES" -gt "$MAX_BYTES" ]; then
             echo "::error::APK size ${SIZE_MB} MB exceeds hard 30 MB limit!"
             exit 1
           fi
 
+      - name: Upload ephemeral branch release APK artifact
+        if: env.SIGNING_MODE == 'ephemeral'
+        uses: actions/upload-artifact@v4
+        with:
+          name: BurnOS-branch-ephemeral
+          path: BurnOS-branch-ephemeral.apk
+          if-no-files-found: error
+
       - name: Upload BurnOS-release.apk artifact
+        if: env.SIGNING_MODE != 'ephemeral'
         uses: actions/upload-artifact@v4
         with:
           name: BurnOS-release

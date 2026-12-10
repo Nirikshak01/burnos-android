@@ -12,9 +12,13 @@ BurnOS is a native Android Generative-UI mobile agent built with Kotlin and Jetp
 
 ## Download & Install (Android 8.0+ / API 26+, `arm64-v8a`)
 
-Signed release APKs are built on GitHub Actions, verified with `apksigner`, R8-minified, and gated under `30 MB`.
+Stable `v*` releases are signed release APKs built on GitHub Actions, verified with `apksigner`, R8-minified, and gated under `30 MB`.
 
-1. Download `BurnOS-release.apk` from [GitHub Releases](https://github.com/Nirikshak01/burnos-android/releases).
+- Download `BurnOS-release.apk` from [GitHub Releases](https://github.com/Nirikshak01/burnos-android/releases) for a stable signed install.
+- Every `main` workflow run also uploads a `BurnOS-debug` APK plus unit-test and lint reports.
+- If branch builds run without release signing secrets, they produce `BurnOS-branch-ephemeral` for CI pipeline validation only. Its signature changes each run, so uninstall any previous branch APK before installing another one.
+
+1. Download the APK you want from [GitHub Actions artifacts](https://github.com/Nirikshak01/burnos-android/actions/workflows/build-apk.yml) or [GitHub Releases](https://github.com/Nirikshak01/burnos-android/releases).
 2. Allow **Install unknown apps** when prompted and install the APK.
 3. On first run, follow the 4-step onboarding (Welcome, `/models` API discovery or **Skip for now**, local Photo Picker profile, Done).
 4. Grant Notification permission when starting a Focus Timer or Schedule reminder.
@@ -63,7 +67,9 @@ flowchart TB
 
 ## Build & Verification
 
-- All builds, unit tests, `@openuidev/lang-core` showcase validations, Roborazzi JVM screenshots, R8 minification, `apksigner` checks, and `< 30 MB` APK size gating run in `.github/workflows/build-apk.yml`.
+- All builds, unit tests, Android lint, `@openuidev/lang-core` showcase validations, Roborazzi JVM screenshots, R8 minification, `apksigner` checks, and `< 30 MB` APK size gating run in `.github/workflows/build-apk.yml`.
+- The workflow uploads the debug APK, unit-test reports, lint reports, JVM screenshots, and the release/branch-ephemeral APK artifacts.
+- See [DECISIONS.md](DECISIONS.md) for major engineering decisions.
 - See [DEMO_SCRIPT.md](DEMO_SCRIPT.md) for the 60–90s submission demo walkthrough.
 
 ## Honest Limits & Incomplete Scope
