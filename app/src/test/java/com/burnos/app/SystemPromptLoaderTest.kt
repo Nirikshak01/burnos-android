@@ -3,10 +3,10 @@ package com.burnos.app
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.burnos.app.data.llm.PromptAssetUnavailableException
-import com.burnos.app.data.llm.ProviderType
 import com.burnos.app.data.llm.SystemPromptLoader
+import com.burnos.app.data.prefs.ProviderType
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertThrows
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,11 +35,15 @@ class SystemPromptLoaderTest {
 
     @Test
     fun missingPromptAssetRaisesExplicitUnavailableError() {
-        val error = assertThrows(PromptAssetUnavailableException::class.java) {
+        var error: PromptAssetUnavailableException? = null
+        try {
             promptLoader.loadForAsset("does-not-exist-openui-prompt.txt")
+        } catch (caught: PromptAssetUnavailableException) {
+            error = caught
         }
 
-        assertTrue(error.message!!.contains("does-not-exist-openui-prompt.txt"))
+        assertNotNull(error)
+        assertTrue(error!!.message!!.contains("does-not-exist-openui-prompt.txt"))
         assertFalse(promptLoader.isPromptAssetAvailable("does-not-exist-openui-prompt.txt"))
     }
 }
