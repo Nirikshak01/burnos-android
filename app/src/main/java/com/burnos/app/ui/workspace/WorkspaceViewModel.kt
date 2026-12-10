@@ -12,6 +12,7 @@ import com.burnos.app.data.db.ProjectLinkEntity
 import com.burnos.app.data.db.ScheduleEventEntity
 import com.burnos.app.data.db.TodoEntity
 import com.burnos.app.data.db.UserStateCodec
+import com.burnos.app.data.llm.OpenAiRequestPlanner
 import com.burnos.app.data.llm.SseEvent
 import com.burnos.app.data.prefs.AppSettings
 import com.burnos.app.data.prefs.ProviderType
@@ -203,9 +204,8 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel(), Min
 
     fun detectProviderAndModels(baseUrl: String, rawKey: String) {
         viewModelScope.launch {
-            val cleanBase = baseUrl.trim().trimEnd('/')
-            if (cleanBase.isBlank()) {
-                _uiState.update { it.copy(modelsError = "Enter a valid base URL.") }
+            val cleanBase = OpenAiRequestPlanner.normalizeBaseUrl(baseUrl).getOrElse { error ->
+                _uiState.update { it.copy(modelsError = error.message ?: "Enter a valid base URL.") }
                 return@launch
             }
             val providerType = if (cleanBase.equals(ProviderType.OPENUI_GATEWAY.defaultBaseUrl, ignoreCase = true)) {
@@ -252,7 +252,10 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel(), Min
 
     fun selectDetectedModel(baseUrl: String, modelId: String) {
         viewModelScope.launch {
-            val cleanBase = baseUrl.trim().trimEnd('/')
+            val cleanBase = OpenAiRequestPlanner.normalizeBaseUrl(baseUrl).getOrElse { error ->
+                showNotice(error.message ?: "Enter a valid provider base URL.")
+                return@launch
+            }
             val cleanModel = modelId.trim()
             if (cleanBase.equals(ProviderType.OPENUI_GATEWAY.defaultBaseUrl, ignoreCase = true)) {
                 container.settingsRepository.setProviderType(ProviderType.OPENUI_GATEWAY)
@@ -297,8 +300,9 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel(), Min
             _uiState.update { it.copy(promptInput = "") }
         }
         lastSubmittedPrompt = raw
-        val previous = _uiState.value.openUiSource.takeIf { it.isNotBlank() && !_uiState.value.isOfflineDemo }
-        launchLiveStream(prompt = raw, previousSource = previous)
+        val previousSource = _uiState.value.openUiSource.takeIf { it.isNotBlank() && !_uiState.value.isOfflineDemo }
+        val previousPrompt = if (previousSource != null) _uiState.value.activePrompt else null
+        launchLiveStream(prompt = raw, previousSource = previousSource, previousPrompt = previousPrompt)
     }
 
     fun retryLastPrompt() {
@@ -755,7 +759,7 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel(), Min
         }
     }
 
-    private fun launchLiveStream(prompt: String, previousSource: String?) {
+    private fun launchLiveStream(prompt: String, previousSource: String?, previousPrompt: String? = null) {
         streamJob?.cancel()
         streamJob = viewModelScope.launch {
             val settings = container.settingsRepository.settingsFlow.first()
@@ -806,6 +810,7 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel(), Min
                 model = settings.activeModel,
                 systemPrompt = systemPrompt,
                 userPrompt = prompt,
+                previousPrompt = previousPrompt,
                 previousOpenUiSource = previousSource,
             ).collect { event ->
                 when (event) {

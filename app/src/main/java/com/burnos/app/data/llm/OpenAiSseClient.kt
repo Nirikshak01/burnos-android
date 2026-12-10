@@ -4,6 +4,7 @@ import android.content.Context
 import java.io.File
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.net.URI
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
@@ -28,7 +29,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 @Serializable
-private data class ChatMessageDto(
+data class ChatRequestMessage(
     val role: String,
     val content: String,
 )
@@ -36,9 +37,77 @@ private data class ChatMessageDto(
 @Serializable
 private data class ChatCompletionRequestDto(
     val model: String,
-    val messages: List<ChatMessageDto>,
+    val messages: List<ChatRequestMessage>,
     val stream: Boolean = true,
 )
+
+/**
+ * Pure helpers for OpenAI-compatible request construction. Kept outside OpenAiSseClient
+ * so request message ordering and base URL validation can be unit-tested without network access.
+ */
+object OpenAiRequestPlanner {
+    /**
+     * Builds Chat Completions messages while preserving useful refinement context:
+     * the original prompt is not duplicated when the refinement text equals it, and the previous
+     * OpenUI Lang program is returned as the assistant turn immediately before the new user turn.
+     */
+    fun buildMessages(
+        systemPrompt: String,
+        userPrompt: String,
+        previousPrompt: String? = null,
+        previousOpenUiSource: String? = null,
+    ): List<ChatRequestMessage> {
+        val currentPrompt = userPrompt.trim()
+        val originalPrompt = previousPrompt?.trim().orEmpty()
+        val previousSource = previousOpenUiSource?.trim().orEmpty()
+
+        require(currentPrompt.isNotEmpty()) { "User prompt cannot be empty." }
+        require(systemPrompt.isNotBlank()) { "System prompt cannot be empty." }
+
+        return buildList {
+            add(ChatRequestMessage(role = "system", content = systemPrompt.trim()))
+            if (previousSource.isNotEmpty()) {
+                if (originalPrompt.isNotEmpty() && !originalPrompt.equals(currentPrompt, ignoreCase = true)) {
+                    add(ChatRequestMessage(role = "user", content = originalPrompt))
+                }
+                add(ChatRequestMessage(role = "assistant", content = previousSource))
+            } else if (originalPrompt.isNotEmpty() && !originalPrompt.equals(currentPrompt, ignoreCase = true)) {
+                add(ChatRequestMessage(role = "user", content = originalPrompt))
+            }
+            add(ChatRequestMessage(role = "user", content = currentPrompt))
+        }
+    }
+
+    /**
+     * Validates and normalizes an OpenAI-compatible base URL. HTTPS is required because API keys
+     * must never transit cleartext HTTP on a production device.
+     */
+    fun normalizeBaseUrl(rawBaseUrl: String): Result<String> {
+        val trimmed = rawBaseUrl.trim()
+        if (trimmed.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Enter a valid provider base URL."))
+        }
+        if (trimmed.any { it.isWhitespace() }) {
+            return Result.failure(IllegalArgumentException("Provider base URL cannot contain spaces."))
+        }
+
+        val withoutTrailingSlash = trimmed.trimEnd('/')
+        val uri = runCatching { URI(withoutTrailingSlash) }.getOrElse {
+            return Result.failure(IllegalArgumentException("Enter a valid provider base URL."))
+        }
+        if (!uri.scheme.equals("https", ignoreCase = true) || uri.host.isNullOrBlank()) {
+            return Result.failure(IllegalArgumentException("Provider base URL must be an absolute HTTPS URL."))
+        }
+        if (uri.userInfo != null) {
+            return Result.failure(IllegalArgumentException("Provider base URL must not contain user information."))
+        }
+        if (!uri.rawQuery.isNullOrEmpty()) {
+            return Result.failure(IllegalArgumentException("Provider base URL must not contain a query string."))
+        }
+
+        return Result.success(withoutTrailingSlash)
+    }
+}
 
 class OpenAiSseClient(context: Context) {
     private val json = Json {
@@ -59,18 +128,28 @@ class OpenAiSseClient(context: Context) {
         model: String,
         systemPrompt: String,
         userPrompt: String,
+        previousPrompt: String? = null,
         previousOpenUiSource: String? = null,
     ): Flow<SseEvent> = callbackFlow {
-        val cleanBase = baseUrl.trim().trimEnd('/')
-        val url = "$cleanBase/chat/completions"
-
-        val messages = buildList {
-            add(ChatMessageDto(role = "system", content = systemPrompt))
-            if (!previousOpenUiSource.isNullOrBlank()) {
-                add(ChatMessageDto(role = "assistant", content = previousOpenUiSource))
-            }
-            add(ChatMessageDto(role = "user", content = userPrompt))
+        val normalizedBase = OpenAiRequestPlanner.normalizeBaseUrl(baseUrl).getOrElse { error ->
+            trySend(SseEvent.Failure(message = error.message ?: "Invalid provider base URL."))
+            close()
+            return@callbackFlow
         }
+        val messages = runCatching {
+            OpenAiRequestPlanner.buildMessages(
+                systemPrompt = systemPrompt,
+                userPrompt = userPrompt,
+                previousPrompt = previousPrompt,
+                previousOpenUiSource = previousOpenUiSource,
+            )
+        }.getOrElse { error ->
+            trySend(SseEvent.Failure(message = error.message ?: "Invalid request."))
+            close()
+            return@callbackFlow
+        }
+
+        val url = "$normalizedBase/chat/completions"
 
         val payload = json.encodeToString(
             ChatCompletionRequestDto(
@@ -161,7 +240,7 @@ class OpenAiSseClient(context: Context) {
     suspend fun fetchModels(baseUrl: String, apiKey: String): Result<List<String>> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val cleanBase = baseUrl.trim().trimEnd('/')
+                val cleanBase = OpenAiRequestPlanner.normalizeBaseUrl(baseUrl).getOrElse { error(it.message ?: "Invalid provider base URL.") }
                 val request = Request.Builder()
                     .url("$cleanBase/models")
                     .header("Authorization", "Bearer $apiKey")
