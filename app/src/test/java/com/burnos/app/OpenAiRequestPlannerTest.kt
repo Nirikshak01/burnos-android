@@ -115,4 +115,3 @@ class OpenAiRequestPlannerTest {
         assertEquals("hello", messages.last().content)
     }
 }
-</content>

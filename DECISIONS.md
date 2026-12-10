@@ -66,4 +66,3 @@ The following are planned in [PLAN.md](PLAN.md) and will be added here as they a
 - Production adaptive launcher icon.
 - Accessibility and touch-target standard.
 - Exact dependency version pins added with the UI polish tasks.
-</content>
