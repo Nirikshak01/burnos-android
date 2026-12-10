@@ -47,7 +47,7 @@ Take BurnOS from `v0.4.0` to a production-quality, submission-ready Android Gene
 
 ## Phase 2 — Backend/data hardening
 
-- [ ] **Task 3: Harden OpenAI-compatible request construction.**
+- [x] **Task 3: Harden OpenAI-compatible request construction.**
   **Files:** `app/src/main/java/com/burnos/app/data/llm/OpenAiSseClient.kt`, `app/src/test/java/com/burnos/app/SseParserTest.kt` or new `OpenAiClientMessagesTest.kt`
   **Deliverable:** extract a pure request-message builder that includes system, original prompt, previous OpenUI Lang, and refine prompt. Validate base URL shape and reject/display insecure/invalid URLs before streaming. Preserve current default Gateway behavior.
   **Verification:** unit test covers message order, blank/duplicate assistant-program handling, HTTPS-only behavior, and cancellation-safe streams.

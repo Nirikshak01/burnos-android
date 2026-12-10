@@ -25,7 +25,10 @@ data class ParsedAssistantOutput(
 
 object SseParser {
     private val json = Json { ignoreUnknownKeys = true }
-    private val openUiLineRegex = Regex("""^[A-Za-z_][A-Za-z0-9_]*\s*=\s*.*""")
+    private val openUiRootRegex = Regex("""^root\s*=\s*\S+.*""")
+
+    private fun isOpenUiRootLine(line: String): Boolean =
+        openUiRootRegex.matches(line.trimStart())
 
     fun parseLine(rawLine: String): SseEvent {
         val line = rawLine.trimEnd('\r')
@@ -146,6 +149,9 @@ object SseParser {
     /**
      * Separates optional plain-text preamble emitted by custom models from the OpenUI Lang program
      * (whether fenced or unfenced) so prose never corrupts OpenUIView parsing.
+     *
+     * Only a real `root = ...` statement can start an OpenUI program. Prose such as
+     * `Your score = 9/10` remains narrative text instead of being parsed as OpenUI Lang.
      */
     fun extractOpenUiAndNarrative(raw: String): ParsedAssistantOutput {
         val trimmed = raw.trim()
@@ -153,19 +159,23 @@ object SseParser {
 
         val lines = raw.lines()
         val firstFenceIdx = lines.indexOfFirst { it.trimStart().startsWith("```") }
-        val firstProgramIdx = lines.indexOfFirst { line ->
-            val t = line.trimStart()
-            t.startsWith("root =") || t.startsWith("root=") || openUiLineRegex.matches(t)
-        }
+        val firstProgramIdx = lines.indexOfFirst { isOpenUiRootLine(it) }
 
         if (firstFenceIdx >= 0 && (firstProgramIdx < 0 || firstFenceIdx <= firstProgramIdx)) {
-            val preamble = lines.take(firstFenceIdx).joinToString("\n").trim()
             val afterOpening = lines.drop(firstFenceIdx + 1)
             val closingFenceIdx = afterOpening.indexOfFirst { it.trim() == "```" }
-            val programLines = if (closingFenceIdx >= 0) afterOpening.take(closingFenceIdx) else afterOpening
+            val fencedLines = if (closingFenceIdx >= 0) afterOpening.take(closingFenceIdx) else afterOpening
+
+            if (fencedLines.none { isOpenUiRootLine(it) }) {
+                return ParsedAssistantOutput(
+                    narrativePreamble = stripMarkdownFences(trimmed).trim(),
+                    openUiProgram = "",
+                )
+            }
+
             return ParsedAssistantOutput(
-                narrativePreamble = preamble,
-                openUiProgram = programLines.joinToString("\n").trim(),
+                narrativePreamble = lines.take(firstFenceIdx).joinToString("\n").trim(),
+                openUiProgram = fencedLines.joinToString("\n").trim(),
             )
         }
 

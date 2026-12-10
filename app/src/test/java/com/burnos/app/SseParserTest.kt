@@ -70,4 +70,62 @@ class SseParserTest {
         val event = SseParser.parseNonStreamingJson(raw)
         assertEquals(SseEvent.Delta("root = Stack([hdr])"), event)
     }
+
+    @Test
+    fun proseWithEqualsSignBeforeRootStaysNarrative() {
+        val raw = """
+            Here is your study plan.
+            Your score = 9/10 is only the teaser.
+            root = Stack([hdr])
+            hdr = Header("Study Plan")
+        """.trimIndent()
+
+        val parsed = SseParser.extractOpenUiAndNarrative(raw)
+
+        assertEquals(
+            "Here is your study plan.\nYour score = 9/10 is only the teaser.",
+            parsed.narrativePreamble,
+        )
+        assertTrue(parsed.openUiProgram.startsWith("root = Stack([hdr])"))
+        assertTrue(parsed.openUiProgram.contains("hdr = Header(\"Study Plan\")"))
+    }
+
+    @Test
+    fun proseOnlyWithEqualsSignDoesNotBecomeOpenUiProgram() {
+        val raw = "Your score = 9/10. Great job!"
+        val parsed = SseParser.extractOpenUiAndNarrative(raw)
+
+        assertEquals(raw, parsed.narrativePreamble)
+        assertEquals("", parsed.openUiProgram)
+    }
+
+    @Test
+    fun fencedOutputWithoutRootBecomesNarrativeNotInvalidProgram() {
+        val raw = """
+            ```openui
+            Your score = 9/10
+            ```
+        """.trimIndent()
+
+        val parsed = SseParser.extractOpenUiAndNarrative(raw)
+
+        assertEquals("Your score = 9/10", parsed.narrativePreamble)
+        assertEquals("", parsed.openUiProgram)
+    }
+
+    @Test
+    fun fencedRootProgramAndPreambleAreSeparated() {
+        val raw = """
+            Here is your plan.
+            ```openui
+            root = Stack([hdr])
+            hdr = Header("Goa Weekend")
+            ```
+        """.trimIndent()
+
+        val parsed = SseParser.extractOpenUiAndNarrative(raw)
+
+        assertEquals("Here is your plan.", parsed.narrativePreamble)
+        assertEquals("root = Stack([hdr])\nhdr = Header(\"Goa Weekend\")", parsed.openUiProgram)
+    }
 }
