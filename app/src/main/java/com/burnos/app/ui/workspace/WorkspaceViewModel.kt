@@ -13,6 +13,7 @@ import com.burnos.app.data.db.ScheduleEventEntity
 import com.burnos.app.data.db.TodoEntity
 import com.burnos.app.data.db.UserStateCodec
 import com.burnos.app.data.llm.OpenAiRequestPlanner
+import com.burnos.app.data.llm.PromptAssetUnavailableException
 import com.burnos.app.data.llm.SseEvent
 import com.burnos.app.data.prefs.AppSettings
 import com.burnos.app.data.prefs.ProviderType
@@ -782,7 +783,21 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel(), Min
                 "live_${UUID.randomUUID().toString().take(10)}"
             }
             val title = deriveTitle(prompt)
-            val systemPrompt = container.promptLoader.loadForProvider(settings.providerType)
+            val systemPrompt = try {
+                container.promptLoader.loadForProvider(settings.providerType)
+            } catch (error: PromptAssetUnavailableException) {
+                _uiState.update {
+                    it.copy(
+                        destination = DrawerDestination.HOME,
+                        errorBanner = error.message
+                            ?: "OpenUI prompt assets are unavailable. Reinstall the latest build.",
+                        missingKeyBanner = false,
+                        isStreaming = false,
+                        statusNotice = null,
+                    )
+                }
+                return@launch
+            }
 
             _uiState.update {
                 it.copy(

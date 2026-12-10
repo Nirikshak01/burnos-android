@@ -52,7 +52,7 @@ Take BurnOS from `v0.4.0` to a production-quality, submission-ready Android Gene
   **Deliverable:** extract a pure request-message builder that includes system, original prompt, previous OpenUI Lang, and refine prompt. Validate base URL shape and reject/display insecure/invalid URLs before streaming. Preserve current default Gateway behavior.
   **Verification:** unit test covers message order, blank/duplicate assistant-program handling, HTTPS-only behavior, and cancellation-safe streams.
 
-- [ ] **Task 4: Harden OpenUI narrative/program splitting.**
+- [x] **Task 4: Harden OpenUI narrative/program splitting.**
   **Files:** `app/src/main/java/com/burnos/app/data/llm/SseParser.kt`, tests
   **Deliverable:** only treat strong statement starts as OpenUI Lang; plain prose containing `foo = bar` before `root =` stays narrative. Handle fenced/unfenced programs, markdown fences, and blank streams deterministically.
   **Verification:** tests cover prose preamble with `score = 9`, fenced root program, missing root, and malformed output.
