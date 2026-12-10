@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    name: Test & Build Release APK
+    name: Test & Build Debug + Release APK
     runs-on: ubuntu-latest
 
     steps:
@@ -51,10 +51,36 @@ jobs:
           test -f app/src/main/assets/openui-prompt-full.txt
           test -f app/src/main/assets/openui-prompt-cloud.txt
 
-      - name: Run unit tests & capture JVM screenshots
+      - name: Run unit tests, lint, capture JVM screenshots, and build debug APK
         run: |
-          gradle recordRoborazziDebug --no-daemon
+          gradle testDebugUnitTest lintDebug recordRoborazziDebug assembleDebug --no-daemon
           find app -name '*.png' | grep -v '/res/' || true
+
+      - name: Upload JVM unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: burnos-unit-test-reports
+          path: app/build/reports/tests/testDebugUnitTest/**
+          if-no-files-found: warn
+
+      - name: Upload lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: burnos-lint-reports
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-debug.txt
+          if-no-files-found: warn
+
+      - name: Upload BurnOS-debug.apk artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BurnOS-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
 
       - name: Upload JVM screenshot renders
         if: always()
@@ -136,5 +162,5 @@ jobs:
           generate_release_notes: true
           body: |
             BurnOS release `${{ github.ref_name }}` (`arm64-v8a` signed release APK).
-            Built and verified on GitHub Actions (`openuiExportSpec`, `@openuidev/lang-core` showcase validation, JVM unit tests, R8 minification, `apksigner`, and `< 30 MB` size gate).
+            Built and verified on GitHub Actions (`openuiExportSpec`, `@openuidev/lang-core` showcase validation, JVM unit tests, Android lint, debug + release APK builds, R8 minification, `apksigner`, and `< 30 MB` size gate).
           files: BurnOS-release.apk
